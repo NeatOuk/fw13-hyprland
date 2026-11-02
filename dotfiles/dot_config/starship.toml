@@ -1,12 +1,19 @@
 add_newline = false
 # One line of facts, no "on/via/in/took" filler words; then the ❯ line. Colours: the terminal's 16, i.e. the theme.
-format = "$hostname$container$directory$git_branch$git_status$python$nodejs$java$golang$rust$kubernetes$cmd_duration$status$fill${env_var.FW13_KEY_HINTS}$line_break$character"
+format = "$os$hostname$container$directory$git_branch$git_status$python$nodejs$java$golang$rust$kubernetes$cmd_duration$status$fill${env_var.FW13_KEY_HINTS}$line_break$character"
 [hostname]  # only over SSH (Starship's default)
 format = "[$ssh_symbol$hostname]($style) "
 [container]  # inside a distrobox / toolbox / podman container
 format = "[⬢ $name]($style) "
-[directory]  # from the git repo root when inside one; 🔒 = read-only folder
+[os]  # the Fedora logo first (Font Awesome Brands, like the bar)
+disabled = false
+format = "[$symbol]($style)"
+style = "blue"
+[os.symbols]
+Fedora = "\uf798 "
+[directory]  # from the git repo root when inside one; 🔒 = read-only folder; the house = your home folder
 read_only = " 🔒"
+home_symbol = "\uf015 ~"
 [git_branch]
 format = "[$symbol$branch(:$remote_branch)]($style) "
 [git_status]  # counts: ~3 modified, +1 staged, ?2 new, -1 deleted, »1 renamed, ≡1 stashed, !1 conflict, ⇡1 to push, ⇣2 to pull
