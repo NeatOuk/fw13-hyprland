@@ -9,6 +9,7 @@ require("autostart")
 require("looknfeel")
 require("input")
 require("windows")
+require("agent-windows")  -- windows an AI agent starts go to its terminal's workspace
 require("bindings")
 require("settings")    -- fw-settings Appearance / Input (written by the app)
 require("local")       -- machine-local, created once, never overwritten by chezmoi
