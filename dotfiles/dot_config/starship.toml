@@ -1,6 +1,7 @@
 add_newline = false
-# One line of facts, no "on/via/in/took" filler words; then the ❯ line. Colours: the terminal's 16, i.e. the theme.
-format = "$os$hostname$container$directory$git_branch$git_status$python$nodejs$java$golang$rust$kubernetes$cmd_duration$status$fill${env_var.FW13_KEY_HINTS}$line_break$character"
+# One line: facts, no "on/via/in/took" filler words, then ❯. Colours: the terminal's 16, i.e. the theme.
+format = "$os$hostname$container$directory$git_branch$git_status$python$nodejs$java$golang$rust$kubernetes$cmd_duration$status$character"
+right_format = "${env_var.FW13_KEY_HINTS}"  # the key hint at the right edge, same line
 [hostname]  # only over SSH (Starship's default)
 format = "[$ssh_symbol$hostname]($style) "
 [container]  # inside a distrobox / toolbox / podman container
@@ -38,8 +39,6 @@ format = "[$symbol($version )]($style)"
 format = "[$symbol($version )]($style)"
 [rust]
 format = "[$symbol($version )]($style)"
-[fill]  # pushes the key hint to the right edge
-symbol = " "
 [env_var.FW13_KEY_HINTS]  # set by ~/.bashrc.local unless Settings → Appearance → Terminal → Key hints is off
 format = "[$env_value]($style)"
 style = "dimmed"
