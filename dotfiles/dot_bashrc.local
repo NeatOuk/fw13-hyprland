@@ -53,3 +53,19 @@ mkcd() { mkdir -p -- "$1" && cd -- "$1"; }
 command -v bat >/dev/null && alias cat='bat --paging=never --style=plain'
 
 command -v starship >/dev/null && eval "$(starship init bash)"
+
+# bash has no right-hand prompt (Starship's right_format is zsh/fish only): draw the key hint at the right edge of
+# the prompt line by cursor save/move/restore inside \[ \] (zero width to readline); skipped when the line is too
+# narrow for both. shortcut: the width count is in characters, so a wide icon can make it one column off.
+_fw13_hint() {
+  [[ -n ${FW13_KEY_HINTS:-} ]] || return 0
+  local p=$PS1 vis=""
+  while [[ $p == *'\['*'\]'* ]]; do vis+=${p%%'\['*}; p=${p#*'\]'}; done
+  vis+=$p
+  (( ${#vis} + ${#FW13_KEY_HINTS} + 2 <= COLUMNS )) || return 0
+  PS1="\[\e[s\e[$((COLUMNS - ${#FW13_KEY_HINTS} + 1))G\e[2m${FW13_KEY_HINTS}\e[0m\e[u\]$PS1"
+}
+if command -v starship >/dev/null; then  # starship rebuilds PS1 every prompt; a fixed PS1 would collect hints
+  if [[ $(declare -p PROMPT_COMMAND 2>/dev/null) == "declare -a"* ]]; then PROMPT_COMMAND+=(_fw13_hint)
+  else PROMPT_COMMAND="${PROMPT_COMMAND:+$PROMPT_COMMAND; }_fw13_hint"; fi
+fi
