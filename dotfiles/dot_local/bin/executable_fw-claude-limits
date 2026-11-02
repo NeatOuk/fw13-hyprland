@@ -2,7 +2,7 @@
 """Claude plan limits (5-hour / weekly / monthly spend) in the bar.
 
   fw-claude-limits --statusline   Claude Code statusLine command: saves rate_limits, prints 6 "Label: value" lines
-                                  (Claude settings / session / repo + 7d limit / context + cache / 5h limit / laptop)
+                                  (Claude settings / session / repo / context + cache + 7d limit / 5h limit / laptop)
   fw-claude-limits --bar          waybar JSON (icon only; yellow ≥ 75 %, red ≥ 90 %; tooltip = details)
   fw-claude-limits                panel (bar icon with FW_BAR=1 → opens below it)
 
@@ -322,7 +322,7 @@ def lines(data, repo, adv, lap, now, width=None):
         val = gauge10(pct(b))
         if b.get("resets_at"):
             val += " " + paint(f"(resets in {short(b['resets_at'] - now)})", "dim")
-        (three if key == "seven_day" else five).append(kv(label, val, USAGE))  # 7d with the repo (user decision)
+        (four if key == "seven_day" else five).append(kv(label, val, USAGE))  # 7d after Context (user decision)
 
     six = []
     if "battery" in lap:
@@ -421,9 +421,9 @@ def selftest():
     assert plain == [
         "Model: Opus 5.5 · Effort: medium · Advisor: fable · Thinking: on · Fast: off · Style: Concise · v2.1",
         "Session: s1 · Open: 34m · Working: 10m · Cost: $1.20 · Lines: +120 −14",
-        "Repo: o/proj · Branch: main* · Unpushed: 5 · Changed: 3 files · Last commit: 12m ago · "
+        "Repo: o/proj · Branch: main* · Unpushed: 5 · Changed: 3 files · Last commit: 12m ago",
+        "Context: ━─────────  14% (142k / 1M) · Cache: warm, 91% hits (expires in 52m) · "
         "7d: ━━━━━━━━──  84% (resets in 2d5h)",
-        "Context: ━─────────  14% (142k / 1M) · Cache: warm, 91% hits (expires in 52m)",
         "5h: ──────────  1% (resets in 4h12m)",
         "Battery: 82% ⚡ · CPU: 12% · RAM: 18/63 GB · Disk: 94 GB free · Syncthing: up to date"], plain
     assert USAGE in "".join(lines(data, None, None, {}, 1000))
