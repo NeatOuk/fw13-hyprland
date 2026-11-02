@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Start a GUI app on the workspace of the terminal this runs in, without taking focus: for agents' live tests, so
+# test windows open beside the agent's own terminal instead of on whichever screen has the mouse. The terminal is
+# found by walking up the process tree to a Hyprland window; inside herdr (its server is a systemd service, not a
+# child of the terminal) the window holding a herdr client is used. No window found: the focused workspace.
+#   fw-here <command> [args…]     e.g. fw-here fw-settings sound
+set -euo pipefail
+(( $# )) || { echo "usage: fw-here <command> [args…]" >&2; exit 2; }
+
+chain() {  # pid and its ancestors
+  local p=$1
+  while (( p > 1 )); do echo "$p"; p=$(awk '{print $4}' "/proc/$p/stat" 2>/dev/null) || return 0; done
+}
+pids=$(chain $$)
+if grep -qx herdr <(for p in $pids; do cat "/proc/$p/comm"; done); then
+  pids=$(for c in $(pgrep -x herdr); do chain "$c"; done)
+fi
+ws=$(hyprctl -j clients | python3 -c '
+import json, sys
+ps = [int(p) for p in sys.argv[1:]]
+by_pid = {c["pid"]: c["workspace"]["id"] for c in json.load(sys.stdin)}
+print(next((by_pid[p] for p in ps if p in by_pid), ""))' $pids)
+
+cmd=$(printf '%q ' uwsm app -- "$@")
+lua=${cmd//\\/\\\\}; lua=${lua//\"/\\\"}
+if [[ -n $ws ]]; then
+  exec hyprctl -q dispatch "hl.dsp.exec_cmd(\"$lua\", { workspace = \"$ws silent\", no_initial_focus = true })"
+fi
+exec hyprctl -q dispatch "hl.dsp.exec_cmd(\"$lua\", { no_initial_focus = true })"
