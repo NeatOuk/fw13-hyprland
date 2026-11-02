@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# DBeaver on XWayland (its launcher entry, ~/.local/share/applications/dbeaver-ce.desktop, runs this): SWT's native
+# Wayland backend leaves dialogs empty and hung. XWayland apps get no scaling here (force_zero_scaling), so GTK is
+# told the focused screen's Hyprland scale when it starts: GDK_SCALE = the whole part (min 1), GDK_DPI_SCALE the rest
+# (1.875 → 2 × 0.9375). shortcut: one scale per run, so moved to a screen with another scale it looks too big or too
+# small until restarted there; GTK 3 on X11 has no per-screen scaling.
+set -euo pipefail
+read -r whole frac < <(hyprctl -j monitors 2>/dev/null | python3 -c '
+import json, sys
+s = next((m["scale"] for m in json.load(sys.stdin) if m["focused"]), 1)
+w = max(1, round(s))
+print(w, "%.4g" % (s / w))' 2>/dev/null || echo "1 1")
+export NO_AT_BRIDGE=1 GDK_BACKEND=x11 GTK_THEME=Adwaita:dark GDK_SCALE="$whole" GDK_DPI_SCALE="$frac"
+exec /usr/share/dbeaver-ce/dbeaver "$@"

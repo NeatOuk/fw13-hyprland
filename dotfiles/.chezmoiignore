@@ -21,6 +21,7 @@
 # DBeaver launcher + first-run dark theme only when it's installed (group `database`)
 {{ if not (lookPath "dbeaver-ce") }}
 .local/share/applications/dbeaver-ce.desktop
+.local/bin/fw-dbeaver
 .local/share/DBeaverData
 .local/share/DBeaverData/**
 {{ end }}
