@@ -17,8 +17,8 @@ UPDATE_ALL = ("fw-term", "--hold", "-e", "fw-updates", "apply")
 OPTIONAL_HINT = "Installed by this desktop · optional: the installer won't reinstall it once removed"
 
 
-def _load():
-    return apps.installed(), system.package_upgrades()
+def _load(up):
+    return apps.installed(), system.package_upgrades(), upstream.still_newer(up) if up else up
 
 
 def icon(name):
@@ -72,12 +72,14 @@ class AppsPage(Page):
         if self.loading:
             return
         self.loading = True
-        bg(_load, self.got, fail=lambda e: ([], (None, str(e))))
+        bg(_load, self.got, self.up, fail=lambda e: ([], (None, str(e)), self.up))
 
     def got(self, res):
         self.loading = False
         self.loaded_at = time.monotonic()
-        self.list, self.pk = res
+        self.list, self.pk, up = res
+        if up is not None and self.up is not None:  # drop apps updated since (Update…), also from a newer Check now
+            self.up = {w: v for w, v in self.up.items() if w in up}
         self.render()
 
     def got_flatpak(self, ups):

@@ -192,6 +192,11 @@ def verdict(name, have, pin, latest):
     return {"name": name, "installed": have, "latest": latest, "target": target, "note": note}
 
 
+def still_newer(ups):
+    """check()'s result without the apps installed at their latest since (Update… done); local, no network."""
+    return {w: v for w, v in ups.items() if vkey(installed(w, v["target"]) or "") < vkey(v["latest"])}
+
+
 def check():
     """{package or path: verdict} for every installed app with a newer release; needs the network."""
     pinned, out = read_pins(), {}
@@ -234,6 +239,8 @@ def test():
     assert "not in fw13-hypr yet" in verdict("x", "1.0", "1.1", "1.2")["note"]
     assert "once it's bumped" in verdict("x", "1.1", "1.1", "1.2")["note"]
     assert verdict("x", "1.2", "1.1", "1.1") is None  # installed newer than the pin: nothing to do
+    gone = {"/nonexistent/fw13": {"target": "1.0", "latest": "1.1"}}
+    assert still_newer(gone) == gone and still_newer({}) == {}
     checkout = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../install.sh")  # run from the repo
     have = pins(open(checkout).read()) if os.path.exists(checkout) else read_pins()
     assert {v for _, _, v, _ in SOURCES if v} <= set(have) or not have, "a pin variable is gone"
