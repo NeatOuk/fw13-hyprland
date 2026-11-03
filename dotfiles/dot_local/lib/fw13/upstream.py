@@ -53,22 +53,49 @@ def apt_version(text, package):
     return apt_entry(text, package)["Version"]
 
 
-def update_argv(entry, script):
-    """install.sh run that updates Claude Desktop to an apt index entry; the entry comes off the network, so check it."""
-    ver, sha = entry.get("Version", ""), entry.get("SHA256", "")
-    if not re.fullmatch(r"\d+(\.\d+)+", ver) or not re.fullmatch(r"[0-9a-f]{64}", sha):
-        raise ValueError("unexpected entry in Anthropic's package index")
-    return ["env", f"CLAUDE_DESKTOP_VERSION={ver}", f"CLAUDE_DESKTOP_SHA256={sha}", "bash", script,
-            "--update-claude-desktop"]
+def update_argv(app, ver, sha, script):
+    """install.sh run that updates one pinned app; version and sha256 come off the network, so check them. sha None:
+    Ghostty, whose signature install.sh checks itself."""
+    if not re.fullmatch(r"\d+(\.\d+)+", ver or "") or not (sha is None and app == "ghostty"
+                                                           or re.fullmatch(r"[0-9a-f]{64}", sha or "")):
+        raise ValueError(f"unexpected version or checksum for {app}")
+    var = app.replace("-", "_").upper()
+    return ["env", f"{var}_VERSION={ver}", *([f"{var}_SHA256={sha}"] if sha else []), "bash", script, f"--update={app}"]
 
 
-def claude_desktop_update():
-    """argv for Settings → Apps → Claude Desktop → Update…; needs the network."""
+def claude_desktop_entry():
+    with _get(CLAUDE_APT) as r:
+        e = apt_entry(r.read().decode(), "claude-desktop")
+    return e.get("Version"), e.get("SHA256")
+
+
+def gh_asset(repo, asset):
+    """(version, sha256) of the latest release of `repo`, sha256 = GitHub's digest of asset `asset.format(v=version)`."""
+    with _get(f"https://api.github.com/repos/{repo}/releases/latest") as r:
+        rel = json.load(r)
+    ver = rel["tag_name"].lstrip("v")
+    digest = next(a.get("digest") or "" for a in rel["assets"] if a["name"] == asset.format(v=ver))
+    return ver, digest.removeprefix("sha256:")
+
+
+# package → (install.sh --update=<app>, () → (version, sha256)); Settings → Apps shows Update… for these
+UPDATES = {
+    "claude-desktop-official": ("claude-desktop", claude_desktop_entry),
+    "obsidian-official": ("obsidian", lambda: gh_asset("obsidianmd/obsidian-releases", "obsidian_{v}_amd64.deb")),
+    "ghostty-official": ("ghostty", lambda: (gh_tag("ghostty-org/ghostty"), None)),
+    "dbeaver-ce": ("dbeaver", lambda: gh_asset("dbeaver/dbeaver", "dbeaver-ce-{v}-linux-x86_64.rpm")),
+    **{a: (a, lambda a=a: gh_asset(f"storytold/{a}", a + "-{v}-linux-x86_64.rpm"))
+       for a in ("deckcraft", "wordcraft", "gridcraft", "figcraft")},
+}
+
+
+def update(package):
+    """argv for Settings → Apps → <app> → Update…; needs the network."""
     script = next((p for p in INSTALL_SH if os.path.exists(p)), None)
     if not script:
         raise FileNotFoundError("install.sh not found")
-    with _get(CLAUDE_APT) as r:
-        return update_argv(apt_entry(r.read().decode(), "claude-desktop"), script)
+    app, latest = UPDATES[package]
+    return update_argv(app, *latest(), script)
 
 
 def claude_desktop():
@@ -163,14 +190,19 @@ def test():
     assert apt_version("Package: x\nVersion: 9\n\nPackage: claude-desktop\nVersion: 1.2.0\n\n"
                        "Package: claude-desktop\nVersion: 1.10.0\n", "claude-desktop") == "1.10.0"
     sha = "a" * 64
-    argv = update_argv(apt_entry(f"Package: claude-desktop\nVersion: 3.1.0\nSHA256: {sha}\n", "claude-desktop"), "/i.sh")
-    assert argv[1:3] == ["CLAUDE_DESKTOP_VERSION=3.1.0", f"CLAUDE_DESKTOP_SHA256={sha}"] and argv[-2:] == ["/i.sh", "--update-claude-desktop"]
-    for bad in ({"Version": "3.1.0; rm -rf ~", "SHA256": sha}, {"Version": "3.1.0", "SHA256": "zz"}, {}):
+    argv = update_argv("claude-desktop", "3.1.0", sha, "/i.sh")
+    assert argv[1:3] == ["CLAUDE_DESKTOP_VERSION=3.1.0", f"CLAUDE_DESKTOP_SHA256={sha}"] and argv[-2:] == ["/i.sh", "--update=claude-desktop"]
+    assert update_argv("ghostty", "1.4.0", None, "/i.sh") == ["env", "GHOSTTY_VERSION=1.4.0", "bash", "/i.sh", "--update=ghostty"]
+    for bad in (("dbeaver", "3.1.0; rm -rf ~", sha), ("dbeaver", "3.1.0", "zz"), ("dbeaver", "3.1.0", None), ("x", None, None)):
         try:
-            update_argv(bad, "/i.sh")
+            update_argv(*bad, "/i.sh")
             raise AssertionError(bad)
         except ValueError:
             pass
+    checkout_sh = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../install.sh")
+    if os.path.exists(checkout_sh):  # every app with a button is one install.sh's --update accepts
+        allowed = re.search(r"^\s+(claude-desktop\|[\w|-]+)\) ;;$", open(checkout_sh).read(), re.M).group(1).split("|")
+        assert sorted(a for a, _ in UPDATES.values()) == sorted(allowed), allowed
     assert pins('A="${A:-v0.6.6}"\nB="${C:-1}"\nGHOSTTY_VERSION="${GHOSTTY_VERSION:-1.3.1}"\n') == \
         {"A": "0.6.6", "GHOSTTY_VERSION": "1.3.1"}
     assert verdict("x", "1.0", "1.0", "1.0") is None

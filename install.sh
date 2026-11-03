@@ -12,7 +12,8 @@
 #   --user-only     only the per-user part (dotfiles, mise, shell)
 #   --minimal       core desktop only, no optional groups (see GROUP_INFO below)
 #   --with=a,b      add optional groups;  --without=a,b  leave them out (the choice is saved, re-runs keep it)
-#   --update-claude-desktop  only rebuild + install Claude Desktop at CLAUDE_DESKTOP_VERSION/_SHA256 (Settings → Apps → Update…)
+#   --update=APP    only update one pinned app (claude-desktop obsidian ghostty dbeaver deckcraft wordcraft gridcraft
+#                   figcraft) to <APP>_VERSION/_SHA256 from the env (Settings → Apps → Update…; Ghostty: its signature is checked)
 #   --print-plan    print the groups, package lists and steps this run would do, then exit (changes nothing; needs a checkout)
 set -euo pipefail
 
@@ -29,6 +30,8 @@ CITADEL_HELPER_REF="${CITADEL_HELPER_REF:-v1.3.2}"
 GHOSTTY="${GHOSTTY:-1}"
 GHOSTTY_VERSION="${GHOSTTY_VERSION:-1.3.1}"
 GHOSTTY_SHA256="${GHOSTTY_SHA256:-3349d25600ffbda281197a18314f7d18791969cffe9474f0ff16a45a9ebfccdb}"
+# Ghostty's release signing key (PACKAGING.md in github.com/ghostty-org/ghostty): --update=ghostty checks a new release with it
+GHOSTTY_MINISIGN_KEY="RWQlAjJC23149WL2sEpT/l0QKy7hMIFhYdQOFy0Z7z7PbneUgvlsnYcV"
 # framework_tool (Framework's official EC/firmware CLI, github.com/FrameworkComputer/framework-system; user decision):
 # the release binary → /usr/local/bin, sha256 pinned per version (GitHub's asset digest). Bump both together.
 FWTOOL_VERSION="${FWTOOL_VERSION:-v0.6.6}"
@@ -96,7 +99,7 @@ GROUPS_FILE="$HOME/.config/fw13/install-groups-off"
 # replaced by save_groups.
 OLD_GROUPS_FILE="$HOME/.config/fw13/install-groups"
 
-UPDATE_CD=0 YES=0 CI=0 DO_SYSTEM=1 DO_USER=1 PLAN=0 MINIMAL=0 WITH="" WITHOUT=""
+UPDATE_APP="" YES=0 CI=0 DO_SYSTEM=1 DO_USER=1 PLAN=0 MINIMAL=0 WITH="" WITHOUT=""
 for a in "$@"; do
   case "$a" in
     --yes) YES=1 ;;
@@ -107,7 +110,8 @@ for a in "$@"; do
     --with=*) WITH="$WITH,${a#*=}" ;;
     --without=*) WITHOUT="$WITHOUT,${a#*=}" ;;
     --print-plan) PLAN=1 ;;
-    --update-claude-desktop) UPDATE_CD=1 ;;
+    --update=*) UPDATE_APP=${a#*=} ;;
+    --update-claude-desktop) UPDATE_APP=claude-desktop ;;   # the old flag, for a Settings started before the update
     -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
     *) echo "unknown flag: $a"; exit 2 ;;
   esac
@@ -267,7 +271,7 @@ has_ppd() { rpm -q power-profiles-daemon >/dev/null 2>&1; }
 bare_install() { ! rpm -q --quiet gnome-shell && ! rpm -q --quiet plasma-workspace; }
 recommend_gnome() { warn "No GNOME or KDE found: install GNOME first for file mounting, printing and viewers: sudo dnf group install workstation-product-environment"; }
 
-if [[ $UPDATE_CD == 0 ]]; then
+if [[ -z $UPDATE_APP ]]; then
 choose_groups
 [[ $PLAN == 1 ]] && { print_plan; exit 0; }
 
@@ -329,6 +333,49 @@ build_telegram_rpm() {
   rpmbuild -bb --quiet --define "_topdir $top" --define "tg_version $ver" --define "dist .fc$FEDORA" \
     rpm/telegram-desktop-official.spec >&2 || return 1
   ls -t "$top"/RPMS/x86_64/telegram-desktop-official-"$ver"-*.rpm 2>/dev/null | head -1
+}
+
+# ============================================================================
+# dl_url APP VERSION: where DBeaver's and the ArtCraft apps' official RPMs are published
+dl_url() {
+  if [[ $1 == dbeaver ]]; then echo "https://github.com/dbeaver/dbeaver/releases/download/$2/dbeaver-ce-$2-linux-x86_64.rpm"
+  else echo "https://github.com/storytold/$1/releases/download/v$2/$1-$2-linux-x86_64.rpm"; fi
+}
+
+# install_dl_rpm NAME URL SHA256: an official release RPM → $STATE_DIR/NAME, checked against SHA256, installed, deleted
+install_dl_rpm() {
+  local f="$STATE_DIR/$1/${2##*/}"
+  mkdir -p "${f%/*}"
+  curl -fsSL -o "$f" "$2" && echo "$3  $f" | sha256sum -c --status || { rm -f "$f"; die "$1 download failed or checksum mismatch"; }
+  $SUDO dnf -y --setopt=install_weak_deps=False install "$f"; rm -f "$f"
+}
+
+# ghostty_verified VERSION → the release tarball's sha256, after downloading it to where build_ghostty_rpm looks and
+# checking its minisign signature (Ed25519 over the file's BLAKE2b-512) against GHOSTTY_MINISIGN_KEY with openssl.
+ghostty_verified() {
+  local t="$STATE_DIR/ghostty/SOURCES/ghostty-$1.tar.gz"
+  mkdir -p "${t%/*}"
+  curl -fsSL -o "$t" "https://release.files.ghostty.org/$1/ghostty-$1.tar.gz" \
+    && curl -fsSL -o "$t.minisig" "https://release.files.ghostty.org/$1/ghostty-$1.tar.gz.minisig" || return 1
+  python3 - "$t" "$GHOSTTY_MINISIGN_KEY" >&2 <<'PY' || { rm -f "$t" "$t.minisig"; warn "ghostty-$1.tar.gz: bad signature" >&2; return 1; }
+import base64, hashlib, os, subprocess, sys, tempfile
+path, key = sys.argv[1], base64.b64decode(sys.argv[2])
+with open(path + ".minisig") as f:
+    sig = base64.b64decode(f.read().splitlines()[1])
+if key[:2] != b"Ed" or sig[:2] != b"ED" or sig[2:10] != key[2:10]:
+    sys.exit("not signed with Ghostty's key")
+with open(path, "rb") as f, tempfile.TemporaryDirectory() as d:
+    files = {"k": b"-----BEGIN PUBLIC KEY-----\n" + base64.b64encode(bytes.fromhex("302a300506032b6570032100") + key[10:])
+             + b"\n-----END PUBLIC KEY-----\n", "m": hashlib.blake2b(f.read()).digest(), "s": sig[10:]}
+    for n, data in files.items():
+        with open(os.path.join(d, n), "wb") as out:
+            out.write(data)
+    j = lambda n: os.path.join(d, n)
+    sys.exit(subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", j("k"), "-rawin", "-in", j("m"),
+                             "-sigfile", j("s")]).returncode)
+PY
+  rm -f "$t.minisig"
+  sha256sum "$t" | cut -d' ' -f1
 }
 
 # ============================================================================
@@ -492,26 +539,18 @@ system_phase() {
   elif at_least "$(rpm -q --qf '%{VERSION}' dbeaver-ce 2>/dev/null)" "$DBEAVER_VERSION"; then echo "dbeaver-ce is current"
   else
     say "DBeaver CE $DBEAVER_VERSION (database tool, official RPM)"
-    local db="$STATE_DIR/dbeaver/dbeaver-ce-$DBEAVER_VERSION.rpm"
-    mkdir -p "${db%/*}"
-    curl -fsSL -o "$db" "https://github.com/dbeaver/dbeaver/releases/download/$DBEAVER_VERSION/dbeaver-ce-$DBEAVER_VERSION-linux-x86_64.rpm" \
-      && echo "$DBEAVER_SHA256  $db" | sha256sum -c --status || { rm -f "$db"; die "DBeaver download failed or checksum mismatch"; }
-    $DNF install "$db"; rm -f "$db"
+    install_dl_rpm dbeaver "$(dl_url dbeaver "$DBEAVER_VERSION")" "$DBEAVER_SHA256"
   fi
 
   if on artcraft; then
-    local app ver sha rpmf
+    local app ver sha
     for app in "${ARTCRAFT_APPS[@]}"; do
       ver="${app^^}_VERSION"; ver="${!ver}"; sha="${app^^}_SHA256"; sha="${!sha}"
       if skipped "$app"; then echo "$app: skipped (removed by you)"
       elif at_least "$(rpm -q --qf '%{VERSION}' "$app" 2>/dev/null)" "$ver"; then echo "$app is current"
       else
         say "$app $ver (ArtCraft office app, official RPM)"
-        rpmf="$STATE_DIR/artcraft/$app-$ver.rpm"
-        mkdir -p "${rpmf%/*}"
-        curl -fsSL -o "$rpmf" "https://github.com/storytold/$app/releases/download/v$ver/$app-$ver-linux-x86_64.rpm" \
-          && echo "$sha  $rpmf" | sha256sum -c --status || { rm -f "$rpmf"; die "$app download failed or checksum mismatch"; }
-        $DNF install "$rpmf"; rm -f "$rpmf"
+        install_dl_rpm "$app" "$(dl_url "$app" "$ver")" "$sha"
       fi
     done
   fi
@@ -796,13 +835,29 @@ user_phase() {
   fwupdmgr get-updates || true
 }
 
-# Settings → Apps → Claude Desktop → Update…: version + sha256 from Anthropic's apt index (fw13.upstream), nothing else
-if [[ $UPDATE_CD == 1 ]]; then
-  [[ $CLAUDE_DESKTOP_VERSION =~ ^[0-9]+(\.[0-9]+)+$ && $CLAUDE_DESKTOP_SHA256 =~ ^[0-9a-f]{64}$ ]] || die "bad Claude Desktop version or sha256"
-  say "Claude Desktop $CLAUDE_DESKTOP_VERSION — Anthropic's official build, repackaged as an RPM"
-  cd="$(build_claude_desktop_rpm)" || die "Claude Desktop RPM build failed (see above)"
-  if [[ -n $cd ]]; then $SUDO dnf -y --setopt=install_weak_deps=False install "$cd" && rm -f "$cd"; else echo "claude-desktop-official is current"; fi
-  say "Done. Quit and reopen Claude Desktop to use $CLAUDE_DESKTOP_VERSION."
+# Settings → Apps → Update…: version + sha256 from the publisher (fw13.upstream: Anthropic's apt index, GitHub's asset
+# digest); Ghostty publishes no checksum, so its tarball's signature is checked here. Nothing else runs.
+if [[ -n $UPDATE_APP ]]; then
+  case $UPDATE_APP in
+    claude-desktop|obsidian|ghostty|dbeaver|deckcraft|wordcraft|gridcraft|figcraft) ;;
+    *) die "--update: unknown app '$UPDATE_APP'" ;;
+  esac
+  var=${UPDATE_APP//-/_}; var=${var^^}; ver="${var}_VERSION"; ver=${!ver}
+  [[ $ver =~ ^[0-9]+(\.[0-9]+)+$ ]] || die "bad $UPDATE_APP version"
+  if [[ $UPDATE_APP == ghostty ]]; then
+    say "Ghostty $ver: checking the release's signature"
+    GHOSTTY_SHA256="$(ghostty_verified "$ver")" || die "Ghostty $ver couldn't be downloaded or verified"
+  fi
+  sha="${var}_SHA256"; sha=${!sha}
+  [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "bad $UPDATE_APP sha256"
+  say "$UPDATE_APP $ver — the official release"
+  case $UPDATE_APP in
+    claude-desktop|obsidian|ghostty)   # build_claude_desktop_rpm, build_obsidian_rpm, build_ghostty_rpm (minutes: from source)
+      rpmf="$("build_${var,,}_rpm")" || die "$UPDATE_APP RPM build failed (see above)"
+      if [[ -n $rpmf ]]; then $SUDO dnf -y --setopt=install_weak_deps=False install "$rpmf" && rm -f "$rpmf"; else echo "$UPDATE_APP is current"; fi ;;
+    *) install_dl_rpm "$UPDATE_APP" "$(dl_url "$UPDATE_APP" "$ver")" "$sha" ;;
+  esac
+  say "Done. Quit and reopen it to use $ver."
   exit 0
 fi
 
