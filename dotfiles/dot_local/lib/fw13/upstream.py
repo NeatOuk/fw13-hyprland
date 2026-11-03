@@ -12,6 +12,8 @@ import re
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 
 HOME = os.path.expanduser("~")
@@ -26,9 +28,31 @@ def vkey(v):
     return tuple(int(n) for n in re.findall(r"\d+", v or ""))
 
 
+def gh_token():
+    """The GitHub CLI's token when you're logged in (`gh auth login`): 5000 API calls an hour instead of 60 per IP,
+    which one Check now (9 calls) and a few Update… presses use up. Read from gh's output, never put in argv."""
+    if not shutil.which("gh"):
+        return None
+    try:
+        p = subprocess.run(["gh", "auth", "token", "--hostname", "github.com"], capture_output=True, text=True, timeout=5)
+    except subprocess.TimeoutExpired:  # a locked keyring: go without
+        return None
+    return (p.stdout.strip() or None) if p.returncode == 0 else None
+
+
 def _get(url, method="GET"):
-    req = urllib.request.Request(url, method=method, headers={"User-Agent": "fw13-hypr"})
-    return urllib.request.urlopen(req, timeout=TIMEOUT)
+    headers = {"User-Agent": "fw13-hypr"}
+    token = gh_token() if url.startswith("https://api.github.com/") else None  # only GitHub's API gets it
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    try:
+        return urllib.request.urlopen(urllib.request.Request(url, method=method, headers=headers), timeout=TIMEOUT)
+    except urllib.error.HTTPError as e:
+        if e.code in (403, 429) and e.headers.get("X-RateLimit-Remaining") == "0":
+            reset = time.strftime("%H:%M", time.localtime(int(e.headers.get("X-RateLimit-Reset", "0"))))
+            raise RuntimeError(f"GitHub's hourly limit is used up until {reset}"
+                               + ("" if token else "; `gh auth login` raises it")) from None
+        raise
 
 
 def gh_release(repo):
