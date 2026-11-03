@@ -121,6 +121,9 @@ ask()  { [[ $YES == 1 ]] && return 0; read -rp "$1 [Y/n] " r; [[ "${r,,}" != n ]
 # skipped from then on; Settings → Apps → Removed apps takes a name out again. Absent under --ci (root's home).
 SKIP_FILE="$HOME/.config/fw13/skip-packages"
 skipped() { [[ -r $SKIP_FILE ]] && grep -qxF -- "$1" "$SKIP_FILE"; }
+# at_least HAVE WANT: an installed version at or above install.sh's pin counts as current (Settings → Apps → Update…
+# installs newer releases; a re-run must not rebuild the older pin and hand dnf a downgrade)
+at_least() { [[ -n $1 && $(printf '%s\n%s\n' "$2" "$1" | sort -V | tail -1) == "$1" ]]; }
 pkgs() {
   grep -hv '^\s*#' "$@" | tr -s ' \t' '\n' | sed '/^$/d' \
     | if [[ -s $SKIP_FILE ]]; then grep -vxF -f "$SKIP_FILE" || true; else cat; fi
@@ -335,7 +338,7 @@ build_obsidian_rpm() {
   local top="$STATE_DIR/obsidian" ver=$OBSIDIAN_VERSION have rel deb
   rel="$(sed -n 's/^Release:[[:space:]]*\([0-9]*\).*/\1/p' rpm/obsidian-official.spec)"   # a spec fix rebuilds too
   have="$(rpm -q --qf '%{VERSION}-%{RELEASE}' obsidian-official 2>/dev/null || true)"
-  [[ ${have%%.fc*} == "$ver-$rel" ]] && return 0
+  at_least "${have%%.fc*}" "$ver-$rel" && return 0
   deb="$top/SOURCES/obsidian_${ver}_amd64.deb"
   mkdir -p "$top"/{SOURCES,RPMS,BUILD,SRPMS,SPECS}
   if ! echo "$OBSIDIAN_SHA256  $deb" | sha256sum -c --status 2>/dev/null; then
@@ -355,7 +358,7 @@ build_claude_desktop_rpm() {
   local top="$STATE_DIR/claude-desktop" ver=$CLAUDE_DESKTOP_VERSION have rel deb
   rel="$(sed -n 's/^Release:[[:space:]]*\([0-9]*\).*/\1/p' rpm/claude-desktop-official.spec)"   # a spec fix rebuilds too
   have="$(rpm -q --qf '%{VERSION}-%{RELEASE}' claude-desktop-official 2>/dev/null || true)"
-  [[ ${have%%.fc*} == "$ver-$rel" ]] && return 0
+  at_least "${have%%.fc*}" "$ver-$rel" && return 0
   deb="$top/SOURCES/claude-desktop_${ver}_amd64.deb"
   mkdir -p "$top"/{SOURCES,RPMS,BUILD,SRPMS,SPECS}
   if ! echo "$CLAUDE_DESKTOP_SHA256  $deb" | sha256sum -c --status 2>/dev/null; then
@@ -376,7 +379,7 @@ build_claude_desktop_rpm() {
 build_ghostty_rpm() {
   local top="$STATE_DIR/ghostty" ver=$GHOSTTY_VERSION have tarball zv zdir arch=x86_64-linux
   have="$(rpm -q --qf '%{VERSION}' ghostty-official 2>/dev/null || true)"
-  [[ $have == "$ver" ]] && return 0
+  at_least "$have" "$ver" && return 0
   mkdir -p "$top"/{SOURCES,RPMS,BUILD,SRPMS,SPECS,zig-cache}
   tarball="$top/SOURCES/ghostty-$ver.tar.gz"
   # Only the RPM path may reach stdout (the caller captures it): checksum output goes to stderr or nowhere.
@@ -486,7 +489,7 @@ system_phase() {
 
   if ! on database; then :
   elif skipped dbeaver-ce; then echo "DBeaver: skipped (removed by you)"
-  elif [[ $(rpm -q --qf '%{VERSION}' dbeaver-ce 2>/dev/null) == "$DBEAVER_VERSION" ]]; then echo "dbeaver-ce is current"
+  elif at_least "$(rpm -q --qf '%{VERSION}' dbeaver-ce 2>/dev/null)" "$DBEAVER_VERSION"; then echo "dbeaver-ce is current"
   else
     say "DBeaver CE $DBEAVER_VERSION (database tool, official RPM)"
     local db="$STATE_DIR/dbeaver/dbeaver-ce-$DBEAVER_VERSION.rpm"
@@ -501,7 +504,7 @@ system_phase() {
     for app in "${ARTCRAFT_APPS[@]}"; do
       ver="${app^^}_VERSION"; ver="${!ver}"; sha="${app^^}_SHA256"; sha="${!sha}"
       if skipped "$app"; then echo "$app: skipped (removed by you)"
-      elif [[ $(rpm -q --qf '%{VERSION}' "$app" 2>/dev/null) == "$ver" ]]; then echo "$app is current"
+      elif at_least "$(rpm -q --qf '%{VERSION}' "$app" 2>/dev/null)" "$ver"; then echo "$app is current"
       else
         say "$app $ver (ArtCraft office app, official RPM)"
         rpmf="$STATE_DIR/artcraft/$app-$ver.rpm"
