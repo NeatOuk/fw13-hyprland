@@ -6,6 +6,8 @@ code
 swappy
 # Fedora official (fw-calc: units, currencies, percentages)
 qalculate
+# Fedora official (user decision): the full calculator app (same engine as fw-calc: keypad, units, currencies, history)
+qalculate-gtk
 # Fedora official: Secret Service (libsecret) for saved passwords (Remote Desktop Manager, Chromium, VS Code); Workstation has it, Minimal does not
 gnome-keyring
 # Fedora official (user decision): libsecret's secret-tool, the keyring CLI Jarvis uses for the Laya token
