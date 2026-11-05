@@ -34,6 +34,7 @@ The core desktop (Hyprland, bar, login, fonts, theme, Framework tools, backup, c
 | `android` | adb/fastboot + scrcpy phone mirroring |
 | `raspberrypi` | Raspberry Pi Imager (write Pi OS to SD cards) |
 | `remote` | Remote Desktop Manager (Devolutions repo, ~1.2 GB) |
+| `windows` | Windows 11 VM for Office etc. (dockur/windows in podman + FreeRDP; ~6 GB download + up to 64 GB disk on first start) |
 | `warp` | Cloudflare WARP + the bar's cloud icon |
 | `firewall` | Citadel outbound firewall (built from source) |
 | `messaging` | Telegram Desktop (official build) |

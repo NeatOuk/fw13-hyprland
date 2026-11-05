@@ -1,0 +1,12 @@
+# Windows 11 VM (fw-windows: dockur/windows in podman, opened in FreeRDP). TryExec hides it without FreeRDP.
+[Desktop Entry]
+Name=Windows
+Comment=Windows 11 in a VM (Office and other Windows-only apps)
+Keywords=windows;vm;office;word;excel;powerpoint;rdp;
+TryExec=sdl-freerdp
+Exec=fw-windows
+Icon=computer
+Type=Application
+Categories=System;Emulator;
+StartupWMClass=Windows
+Terminal=false

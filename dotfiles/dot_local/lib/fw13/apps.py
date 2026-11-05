@@ -29,6 +29,7 @@ OPTIONAL = {
     "chromium": ((), "the default browser for links and SUPER+B: links fall back to another browser, SUPER+B stops"),
     "code": ((), "SUPER+SHIFT+C opens it"),
     "RemoteDesktopManager": ((), ""),
+    "freerdp": ((), "the Windows launcher goes; the VM's disk stays in ~/.local/share/fw13/windows (fw-windows stop, then rm -rf it to free the space)"),
     "ghostty-official": ((), "the terminal falls back to kitty"),
     "citadel": (("citadel-helper",), "the outbound firewall goes with it"),
     "cloudflare-warp": ((), "the bar's cloud icon hides itself"),

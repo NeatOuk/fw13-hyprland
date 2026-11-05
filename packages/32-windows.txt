@@ -1,0 +1,4 @@
+# Optional group `windows` (install.sh GROUP_*; user decision, Omarchy's approach). Fedora: the RDP client fw-windows
+# opens the Windows 11 VM in (sdl-freerdp, native Wayland). The VM itself is dockur/windows in rootless podman (core),
+# pulled on first start, not by the installer.
+freerdp

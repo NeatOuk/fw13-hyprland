@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Windows 11 in a VM (group `windows`, user decision; Omarchy's approach): dockur/windows runs QEMU/KVM in a rootless
+# podman container, the desktop opens in FreeRDP (sdl-freerdp, native Wayland). The launcher entry runs `fw-windows`.
+#  - first start downloads Windows from Microsoft (~6 GB) and installs it unattended (~20 min): the progress shows in
+#    dockur's web viewer (http://127.0.0.1:8006) and the desktop opens when it's done (then marked .fw-installed)
+#  - ready = dockur's "started successfully" log line for this container (fresh per start: --rm --replace)
+#  - disk: ~/.local/share/fw13/windows (64 GB max, grows as used; left out of restic); ~/Windows is \\host.lan\Data
+#  - account: your user name, a random password made on first start and kept in the keyring (secret-tool); it reaches
+#    podman through a 0600 env file and FreeRDP through stdin (/args-from), never a command line
+#  - ports are bound to 127.0.0.1 only; unactivated Windows 11 Pro until you enter a key
+#  fw-windows          start it if needed, then open the desktop (or the installer's web viewer on first run)
+#  fw-windows stop     shut Windows down (frees its 8 GB of RAM)
+#  fw-windows status   running / stopped
+set -euo pipefail
+IMAGE=docker.io/dockurr/windows:6.06
+NAME=fw-windows
+STORE="$HOME/.local/share/fw13/windows"
+SHARE="$HOME/Windows"
+WEB=http://127.0.0.1:8006
+
+running() { [[ $(podman container inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null) == true ]]; }
+ready() { podman logs "$NAME" 2>&1 | grep -q 'started successfully'; }
+password() {
+  local pw
+  pw=$(secret-tool lookup service fw-windows user "$USER" 2>/dev/null) || pw=""
+  if [[ -z $pw ]]; then
+    pw=$(openssl rand -base64 18)
+    printf '%s' "$pw" | secret-tool store --label="fw13 Windows VM" service fw-windows user "$USER"
+  fi
+  printf '%s' "$pw"
+}
+
+start() {
+  running && return 0
+  [[ -r /dev/kvm ]] || { fw-notify "Windows" "KVM isn't available (/dev/kvm): turn on virtualisation (SVM) in the BIOS"; exit 1; }
+  mkdir -p "$STORE" "$SHARE"
+  local env
+  env=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/fw-windows.XXXXXX")
+  trap 'rm -f "$env"' RETURN
+  printf 'USERNAME=%s\nPASSWORD=%s\n' "$USER" "$(password)" > "$env"
+  podman run -d --rm --replace --name "$NAME" --env-file "$env" \
+    -e VERSION=11 -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=64G \
+    --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN --stop-timeout 120 \
+    -p 127.0.0.1:8006:8006 -p 127.0.0.1:3389:3389/tcp -p 127.0.0.1:3389:3389/udp \
+    -v "$STORE:/storage:Z" -v "$SHARE:/shared:Z" "$IMAGE" >/dev/null
+}
+
+connect() {
+  # one argument per line on stdin: the password stays off the command line
+  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore /dynamic-resolution +clipboard \
+    /sound /microphone "/drive:Windows,$SHARE" /title:Windows |
+    exec sdl-freerdp /args-from:stdin
+}
+
+case "${1:-open}" in
+  open)
+    start
+    if [[ ! -e $STORE/.fw-installed ]]; then
+      fw-notify "Windows" "Downloading and installing Windows 11 (~6 GB, ~20 min). The viewer shows progress; the desktop opens when it's done."
+      sleep 5
+      xdg-open "$WEB" || true
+      until ready; do running || { fw-notify "Windows" "The VM stopped: see podman logs $NAME"; exit 1; }; sleep 10; done
+      touch "$STORE/.fw-installed"
+    else
+      for _ in $(seq 90); do ready && break; sleep 2; done
+      ready || { fw-notify "Windows" "Windows didn't finish booting in 3 min: see $WEB"; exit 1; }
+    fi
+    connect ;;
+  stop) running && podman stop -t 120 "$NAME" >/dev/null; echo stopped ;;
+  status) if running; then ready && echo running || echo starting; else echo stopped; fi ;;
+  *) echo "usage: fw-windows [open|stop|status]" >&2; exit 2 ;;
+esac

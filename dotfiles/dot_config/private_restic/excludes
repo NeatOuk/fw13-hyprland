@@ -4,6 +4,7 @@
 .local/share/Steam
 .local/share/mise
 .local/share/containers
+.local/share/fw13/windows
 .var/app/*/cache
 .npm
 node_modules
