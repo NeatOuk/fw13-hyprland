@@ -38,7 +38,10 @@ start() {
   env=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/fw-windows.XXXXXX")
   trap 'rm -f "$env"' RETURN
   printf 'USERNAME=%s\nPASSWORD=%s\n' "$USER" "$(password)" > "$env"
-  podman run -d --rm --replace --name "$NAME" --env-file "$env" \
+  # own scope: the VM's network helper (pasta) then has a cgroup to itself, so a Citadel route on
+  # /usr/bin/pasta.avx2 covers all of Windows' traffic (in the launcher's cgroup it only covered addresses already seen)
+  systemd-run --user --scope --quiet --collect --unit=fw-windows-vm \
+    podman run -d --rm --replace --name "$NAME" --env-file "$env" \
     -e VERSION=11 -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=64G \
     --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN --stop-timeout 120 \
     -p 127.0.0.1:8006:8006 -p 127.0.0.1:3389:3389/tcp -p 127.0.0.1:3389:3389/udp \
