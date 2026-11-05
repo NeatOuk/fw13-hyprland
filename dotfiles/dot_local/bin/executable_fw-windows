@@ -7,6 +7,7 @@
 #  - disk: ~/.local/share/fw13/windows (64 GB max, grows as used; left out of restic); ~/Windows is \\host.lan\Data
 #  - account: your user name, a random password made on first start and kept in the keyring (secret-tool); it reaches
 #    podman through a 0600 env file and FreeRDP through stdin (/args-from), never a command line
+#  - -grab-keyboard: Hyprland keeps its SUPER keys (move, workspaces…); SUPER+ALT+R (remote mode) sends them to Windows
 #  - ports are bound to 127.0.0.1 only; unactivated Windows 11 Pro until you enter a key
 #  fw-windows          start it if needed, then open the desktop (or the installer's web viewer on first run)
 #  fw-windows stop     shut Windows down (frees its 8 GB of RAM)
@@ -50,7 +51,7 @@ start() {
 
 connect() {
   # one argument per line on stdin: the password stays off the command line
-  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore /dynamic-resolution +clipboard \
+  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore /dynamic-resolution -grab-keyboard +clipboard \
     /sound /microphone "/drive:Windows,$SHARE" /title:Windows |
     exec sdl-freerdp /args-from:stdin
 }
