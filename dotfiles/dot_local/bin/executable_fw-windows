@@ -39,14 +39,20 @@ start() {
   env=$(mktemp "${XDG_RUNTIME_DIR:-/tmp}/fw-windows.XXXXXX")
   trap 'rm -f "$env"' RETURN
   printf 'USERNAME=%s\nPASSWORD=%s\n' "$USER" "$(password)" > "$env"
-  # own scope: the VM's network helper (pasta) then has a cgroup to itself, so a Citadel route on
-  # /usr/bin/pasta.avx2 covers all of Windows' traffic (in the launcher's cgroup it only covered addresses already seen)
-  systemd-run --user --scope --quiet --collect --unit=fw-windows-vm \
+  # The VM's network helper (pasta) needs a cgroup to itself: Citadel routes a whole cgroup only when every process in
+  # it is that app, else just the addresses it has seen, so a route (proxy) on /usr/bin/pasta.avx2 would miss new ones.
+  # Own delegated scope, then podman's conmon (always placed beside pasta) moves into a child cgroup of it.
+  systemd-run --user --scope --quiet --collect -p Delegate=yes --unit=fw-windows-vm \
     podman run -d --rm --replace --name "$NAME" --env-file "$env" \
     -e VERSION=11 -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=64G \
     --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN --stop-timeout 120 \
     -p 127.0.0.1:8006:8006 -p 127.0.0.1:3389:3389/tcp -p 127.0.0.1:3389:3389/udp \
     -v "$STORE:/storage:Z" -v "$SHARE:/shared:Z" "$IMAGE" >/dev/null 9>&-  # conmon must not keep the launcher's lock
+  local conmon cg
+  conmon=$(podman container inspect -f '{{.State.ConmonPid}}' "$NAME")
+  cg=/sys/fs/cgroup$(cut -d: -f3 "/proc/$conmon/cgroup")
+  mkdir -p "$cg/conmon" && echo "$conmon" > "$cg/conmon/cgroup.procs" ||
+    fw-notify "Windows" "Couldn't separate conmon from the VM's network helper: a Citadel route may miss some of Windows' traffic"
 }
 
 connect() {
