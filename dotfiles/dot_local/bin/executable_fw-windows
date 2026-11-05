@@ -42,7 +42,7 @@ start() {
     -e VERSION=11 -e RAM_SIZE=8G -e CPU_CORES=4 -e DISK_SIZE=64G \
     --device /dev/kvm --device /dev/net/tun --cap-add NET_ADMIN --stop-timeout 120 \
     -p 127.0.0.1:8006:8006 -p 127.0.0.1:3389:3389/tcp -p 127.0.0.1:3389:3389/udp \
-    -v "$STORE:/storage:Z" -v "$SHARE:/shared:Z" "$IMAGE" >/dev/null
+    -v "$STORE:/storage:Z" -v "$SHARE:/shared:Z" "$IMAGE" >/dev/null 9>&-  # conmon must not keep the launcher's lock
 }
 
 connect() {
@@ -54,6 +54,10 @@ connect() {
 
 case "${1:-open}" in
   open)
+    # one launcher at a time: a second click would --replace the container the first one is still starting
+    exec 9>"${XDG_RUNTIME_DIR:-/tmp}/fw-windows.lock"
+    flock -n 9 || { fw-notify "Windows" "Already starting or open"; exit 0; }
+    podman image exists "$IMAGE" || fw-notify "Windows" "Downloading the Windows VM image (~400 MB)…"
     start
     if [[ ! -e $STORE/.fw-installed ]]; then
       fw-notify "Windows" "Downloading and installing Windows 11 (~6 GB, ~20 min). The viewer shows progress; the desktop opens when it's done."
