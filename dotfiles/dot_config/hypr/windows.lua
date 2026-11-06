@@ -20,6 +20,17 @@ hl.window_rule({ name = "float-steam-dialogs", match = { class = "^(steam)$", ti
 -- Files' Space preview (Sushi) floats over Files at its own size instead of opening a new tile (user decision).
 hl.window_rule({ name = "sushi-preview", match = { class = "^(org\\.gnome\\.NautilusPreviewer)$" }, float = true, center = true })
 
+-- Android Emulator (XWayland): floating lets it turn its window landscape/portrait with the device; tiled it can't, and
+-- the rotated screen is drawn inside the old frame. It opens tiny when floated, so start at a phone size (user decision).
+-- Its side toolbar (title "Emulator") floats by itself and keeps its own size.
+hl.window_rule({
+  name = "android-emulator",
+  match = { class = "^(Emulator)$", title = "^(Android Emulator - .*)$" },
+  float = true,
+  size = { "430", "908" },
+  center = true,
+})
+
 -- Jarvis windows (Ask / Work on repo / crash Diagnose) float in the middle; plain Claude/OpenCode windows tile.
 hl.window_rule({
   name = "jarvis",
