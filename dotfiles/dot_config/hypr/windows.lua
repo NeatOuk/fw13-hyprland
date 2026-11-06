@@ -21,11 +21,12 @@ hl.window_rule({ name = "float-steam-dialogs", match = { class = "^(steam)$", ti
 hl.window_rule({ name = "sushi-preview", match = { class = "^(org\\.gnome\\.NautilusPreviewer)$" }, float = true, center = true })
 
 -- Android Emulator (XWayland): floating lets it turn its window landscape/portrait with the device; tiled it can't, and
--- the rotated screen is drawn inside the old frame. It opens tiny when floated, so start at a phone size (user decision).
--- Its side toolbar (title "Emulator") floats by itself and keeps its own size.
+-- the rotated screen is drawn inside the old frame. Floated, it can open tiny: the size gives it a phone-sized start, which it then fits its device into (user decision).
+-- Both its windows open titled "Emulator" (the device's title comes later); the side toolbar already floats by itself,
+-- so float = false picks the device window and the toolbar keeps its own size.
 hl.window_rule({
   name = "android-emulator",
-  match = { class = "^(Emulator)$", title = "^(Android Emulator - .*)$" },
+  match = { class = "^(Emulator)$", float = false },
   float = true,
   size = { "430", "908" },
   center = true,
