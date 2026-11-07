@@ -374,6 +374,25 @@ Each screen has its own workspaces 1–9 and its own row of circles in the bar. 
 | **Games** | Steam (RPM Fusion) with gamescope, GameMode and MangoHud, and **Lutris** for Windows launchers: for **Battle.net** search it in Lutris, Install, sign in (runs through Wine; can break briefly after a Battle.net update) |
 | **Framework tool** | `framework_tool` (official, checksum-pinned) in `/usr/local/bin`: firmware versions, charge limit, fan, keyboard backlight and other EC settings, e.g. `sudo framework_tool --versions` |
 
+### Hardware diagnosis (group `diagnostics`)
+
+Command-line tools, run in a terminal. Settings → My Framework and the health notices (fw-health) cover the everyday checks; these go deeper.
+
+| Part | Command |
+|---|---|
+| Everything at once | `inxi -Fxz` (a report safe to paste into a bug report), `sudo lshw -short`, `lspci`, `lsusb`, `sudo dmidecode -t memory` |
+| Temperatures, fans | `sensors`, `sudo framework_tool --thermal` |
+| SSD | `sudo smartctl -a /dev/nvme0n1`, `sudo nvme smart-log /dev/nvme0n1` (wear, errors); `fio` for speed |
+| GPU, video | `nvtop` or `radeontop` (load), `vulkaninfo --summary`, `glxinfo -B`, `vainfo` (hardware video decode) |
+| Battery, power | `sudo powertop` (what's using power), `upower -d`, `sudo framework_tool --power` |
+| Wi-Fi | `wavemon` (signal, live), `iw dev`, `iperf3 -c <another machine>` (real speed) |
+| Bluetooth | `bluetoothctl show`, `sudo btmon` (live traffic) |
+| Location | `/usr/libexec/geoclue-2.0/demos/where-am-i` (the laptop has no GPS: GeoClue guesses from nearby Wi-Fi). Browsers' "current location" doesn't use it: Chromium asks Google with its own API key |
+| Sound, mic, webcam | `speaker-test -c 2 -t wav`, `arecord -d 5 /tmp/t.wav && aplay /tmp/t.wav`, `v4l2-ctl --list-devices` |
+| Keyboard, touchpad | `sudo libinput debug-events`, `sudo evtest` |
+| Under load | `s-tui` (CPU clock and temperature while stressed), `stress-ng --cpu 0 -t 60s`, `sudo memtester 2G 1` |
+| RAM, thoroughly | **Memory test** in the boot menu (memtest86+, runs outside Linux; leave it a full pass) |
+
 ---
 
 ## Backups

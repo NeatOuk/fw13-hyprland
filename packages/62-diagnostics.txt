@@ -1,0 +1,36 @@
+# Optional group `diagnostics` (install.sh GROUP_*; user decision): hardware diagnosis, all Fedora. Some ship with
+# Workstation already but not with Minimal, so they're listed here.
+# inventory + health: temperatures, SSD health/wear, what hardware is there, one-shot report (inxi -Fxz)
+lm_sensors
+smartmontools
+nvme-cli
+pciutils
+usbutils
+dmidecode
+lshw
+inxi
+# GPU, display, power
+nvtop
+radeontop
+vulkan-tools
+libva-utils
+mesa-demos
+powertop
+# Wi-Fi, Bluetooth (btmon/bluetoothctl come with bluez, core), location (no GPS chip: GeoClue's where-am-i)
+iw
+wavemon
+geoclue2-demos
+# audio, webcam
+alsa-utils
+v4l-utils
+# input: keyboard/touchpad events
+evtest
+libinput-utils
+# stress + benchmark
+stress-ng
+s-tui
+memtester
+fio
+iperf3
+# boot-time RAM test (memtest86+'s kernel-install plugin adds a boot entry)
+memtest86+
