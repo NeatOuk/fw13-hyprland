@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Framework menu: Super+Escape (centred), the bar's Framework logo with FW_LOGO=1 (top-left, under the logo),
-# or battery right-click with FW_BAR=1 (below the pointer). About this Machine, Settings, software updates, then
+# or battery right-click with FW_BAR=1 (below the pointer). About this Machine, Settings, software updates, (hardware diagnosis,) then
 # lock / suspend / (hibernate) / log out / reboot / shut down.
 pos=()
 if [[ -n ${FW_LOGO:-} ]]; then
@@ -20,7 +20,10 @@ logout() {
   if uwsm check is-active >/dev/null 2>&1; then uwsm stop
   else loginctl terminate-session "${XDG_SESSION_ID:-$(loginctl show-user "$USER" -p Display --value)}"; fi
 }
-items=('  About this Machine' '  Settings' '  Software updates' '  Lock' '  Suspend')
+items=('  About this Machine' '  Settings' '  Software updates')
+# Hardware diagnosis once the `diagnostics` group is installed (fw-diagnose: a menu of checks).
+command -v inxi >/dev/null && items+=('  Hardware diagnosis')
+items+=('  Lock' '  Suspend')
 # Hibernate only once a disk swap is set up (sudo fw-hibernate-setup): logind's CanHibernate says yes.
 [[ $(busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanHibernate 2>/dev/null) == 's "yes"' ]] &&
   items+=('  Hibernate')
@@ -29,6 +32,7 @@ case "$(printf '%s\n' "${items[@]}" | fuzzel --dmenu "${pos[@]}" --prompt 'Frame
   *About*)   about ;;
   *Settings) uwsm app -- fw-settings ;;
   *updates)  fw-updates run ;;
+  *diagnosis) fw-diagnose ;;
   *Lock)     loginctl lock-session ;;
   *Suspend)  systemctl suspend ;;
   *Hibernate) systemctl hibernate ;;

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Hardware diagnosis menu (Framework menu → Hardware diagnosis; listed once the `diagnostics` group is installed):
+# a fuzzel list of checks, each run in a held terminal (fw-term --hold) so the output stays readable.
+# Commands match docs/APPS.md → Hardware diagnosis; sudo ones ask for the password in that terminal.
+set -euo pipefail
+run() { fw-term --hold -e bash -c "$1"; }
+items=(
+  '  Overview (inxi)'
+  '  Temperatures, fans'
+  '  Displays, USB-C ports'
+  '  SSD health'
+  '  GPU load (live)'
+  '  Battery, power'
+  '  Wi-Fi (live)'
+  '  Bluetooth'
+  '  Location'
+  '  Sound test'
+  '  Webcam, mic'
+  '  Keyboard, touchpad (live)'
+  '  Stress test (s-tui)'
+  '  RAM test'
+)
+case "$(printf '%s\n' "${items[@]}" | fuzzel --dmenu --prompt 'Diagnose › ' --lines ${#items[@]})" in
+  *Overview*)     run 'inxi -Fxxz' ;;
+  *Temperatures*) run 'sensors; sudo framework_tool --thermal' ;;
+  *Displays*)     run 'inxi -Gxx; echo; sudo framework_tool --pdports; echo; lsusb -t' ;;
+  *SSD*)          run 'for d in /dev/nvme?n1; do sudo smartctl -H -A "$d"; done' ;;
+  *GPU*)          run 'nvtop' ;;
+  *Battery*)      run 'upower -i "$(upower -e | grep -m1 BAT)"; sudo framework_tool --power; echo; echo "sudo powertop: what uses power"' ;;
+  *Wi-Fi*)        run 'wavemon' ;;
+  *Bluetooth*)    run 'bluetoothctl show; echo; bluetoothctl devices Connected' ;;
+  *Location*)     run '/usr/libexec/geoclue-2.0/demos/where-am-i -t 25' ;;
+  *Sound*)        run 'speaker-test -c 2 -t wav -l 1' ;;
+  *Webcam*)       run 'v4l2-ctl --list-devices; echo; echo "Recording 5 s from the mic, then playing it back..."; f=$(mktemp --suffix=.wav); arecord -q -d 5 "$f" && aplay -q "$f"; rm -f "$f"' ;;
+  *Keyboard*)     run 'echo "Press keys / touch the pad; Ctrl+C to stop."; sudo libinput debug-events' ;;
+  *Stress*)       run 's-tui' ;;
+  *RAM*)          fw-notify "RAM test" "Reboot and pick Memory test (memtest86+) in the boot menu; leave it one full pass." ;;
+esac

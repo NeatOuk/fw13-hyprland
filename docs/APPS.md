@@ -14,7 +14,7 @@ A thin bar per screen: the Framework menu, the focused app's name and workspaces
 
 | Icon | Click | Right-click / other |
 |---|---|---|
-| Framework gear | **Framework menu**: About this Machine (fastfetch in a terminal), Settings, Software updates, Lock, Suspend, (Hibernate,) Log out, Reboot, Shut down. Also Super+Escape. Apps: Super+Space | Terminal |
+| Framework gear | **Framework menu**: About this Machine (fastfetch in a terminal), Settings, Software updates, Hardware diagnosis (with the `diagnostics` group), Lock, Suspend, (Hibernate,) Log out, Reboot, Shut down. Also Super+Escape. Apps: Super+Space | Terminal |
 | Workspace numbers | Go to that workspace (one row per screen; bold = current, bright = has windows, dim = empty) | |
 | Coffee cup | **Keep awake** on / off | |
 | Profile | **Normal**, **Focus** or **Zen** | |
@@ -376,7 +376,7 @@ Each screen has its own workspaces 1–9 and its own row of circles in the bar. 
 
 ### Hardware diagnosis (group `diagnostics`)
 
-Command-line tools, run in a terminal. Settings → My Framework and the health notices (fw-health) cover the everyday checks; these go deeper.
+Command-line tools, run in a terminal, or pick one from **Framework menu → Hardware diagnosis** (each check opens a terminal; sudo ones ask for your password there). Settings → My Framework and the health notices (fw-health) cover the everyday checks; these go deeper.
 
 | Part | Command |
 |---|---|
