@@ -8,6 +8,8 @@ swappy
 qalculate
 # Fedora official (user decision): the full calculator app (same engine as fw-calc: keypad, units, currencies, history)
 qalculate-gtk
+# Fedora official (user decision): Geany, a light tabbed text/code editor (Notepad++-like)
+geany
 # Fedora official (user decision): the openssl command, which checks Ghostty's release signature (Settings → Apps → Update…);
 # Workstation has it, Minimal may not
 openssl
