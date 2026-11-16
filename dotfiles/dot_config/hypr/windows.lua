@@ -20,6 +20,10 @@ hl.window_rule({ name = "float-steam-dialogs", match = { class = "^(steam)$", ti
 -- Files' Space preview (Sushi) floats over Files at its own size instead of opening a new tile (user decision).
 hl.window_rule({ name = "sushi-preview", match = { class = "^(org\\.gnome\\.NautilusPreviewer)$" }, float = true, center = true })
 
+-- The Windows VM (fw-windows, sdl-freerdp) opens full screen (user decision): its window first maps at a fixed 1024x768,
+-- so it floated, and growing it later left the old picture drawn on top. FreeRDP's own /f can't (it reads the screen as
+-- 128x128 on Wayland and refuses to connect). SUPER+F gives a normal tile.
+hl.window_rule({ name = "windows-vm-fullscreen", match = { class = "^(com\\.freerdp\\.client\\.sdl3)$" }, fullscreen = true })
 -- Android Emulator (XWayland): floating lets it turn its window landscape/portrait with the device; tiled it can't, and
 -- the rotated screen is drawn inside the old frame. Floated, it can open tiny: the size gives it a phone-sized start, which it then fits its device into (user decision).
 -- Both its windows open titled "Emulator" (the device's title comes later); the side toolbar already floats by itself,

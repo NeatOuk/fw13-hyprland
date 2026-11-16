@@ -20,7 +20,8 @@ SHARE="$HOME/Windows"
 WEB=http://127.0.0.1:8006
 
 running() { [[ $(podman container inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null) == true ]]; }
-ready() { podman logs "$NAME" 2>&1 | grep -q 'started successfully'; }
+# not `| grep -q`: grep stops at the first match, podman then dies of SIGPIPE and pipefail makes that a failure
+ready() { [[ $(podman logs "$NAME" 2>&1) == *'started successfully'* ]]; }
 password() {
   local pw
   pw=$(secret-tool lookup service fw-windows user "$USER" 2>/dev/null) || pw=""

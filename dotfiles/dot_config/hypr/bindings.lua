@@ -64,12 +64,13 @@ hl.bind("SUPER + ALT + R", hl.dsp.submap("remote"), { description = "Remote mode
 hl.define_submap("remote", function()
   hl.bind("SUPER + ALT + R", hl.dsp.submap("reset"), { description = "Leave remote mode" })
 end)
--- Focusing Remote Desktop Manager turns remote mode on, focusing anything else turns it off again (only when it was
--- turned on here: remote mode started by hand on another window stays). SUPER+ALT+R inside RDM leaves until refocused.
+-- Focusing Remote Desktop Manager or the Windows VM (fw-windows) turns remote mode on, focusing anything else turns it off
+-- again (only when it was turned on here: remote mode started by hand on another window stays). SUPER+ALT+R inside leaves
+-- until refocused.
 local auto_remote = false
 hl.on("window.active", function()
   local w = hl.get_active_window()
-  local rdm = w ~= nil and w.class == "RemoteDesktopManager"
+  local rdm = w ~= nil and (w.class == "RemoteDesktopManager" or w.class == "com.freerdp.client.sdl3")
   if rdm and hl.get_current_submap() ~= "remote" then
     auto_remote = true
     hl.dispatch(hl.dsp.submap("remote"))
