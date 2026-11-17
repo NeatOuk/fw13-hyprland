@@ -22,6 +22,7 @@ INSTALL_SH = (os.path.join(HOME, ".local/share/chezmoi/install.sh"), os.path.joi
 TIMEOUT = 15
 CLAUDE_APT = "https://downloads.claude.ai/claude-desktop/apt/stable/dists/stable/main/binary-amd64/Packages"
 TELEGRAM_DL = "https://telegram.org/dl/desktop/linux"
+WINBOX_PAGE = "https://mikrotik.com/download/winbox"
 
 
 def vkey(v):
@@ -133,6 +134,16 @@ def telegram():
         return re.search(r"-x64-([\d.]+)\.tar\.xz$", r.geturl()).group(1)
 
 
+def winbox_version(html):
+    return max(re.findall(r"/routeros/winbox/([\d.]+)/WinBox_Linux\.zip", html), key=vkey)
+
+
+def winbox():
+    """The newest WinBox_Linux.zip linked from MikroTik's download page."""
+    with _get(WINBOX_PAGE) as r:
+        return winbox_version(r.read().decode("utf-8", "replace"))
+
+
 # (package or file that shows it's installed, name, install.sh pin variable or None = the installer takes the latest,
 #  latest release)
 SOURCES = (
@@ -148,6 +159,7 @@ SOURCES = (
     ("/usr/local/bin/framework_tool", "framework_tool", "FWTOOL_VERSION",
      lambda: gh_release("FrameworkComputer/framework-system")),
     ("/opt/scrcpy", "scrcpy", "SCRCPY_VERSION", lambda: gh_release("Genymobile/scrcpy")),
+    ("/opt/winbox", "WinBox", "WINBOX_VERSION", winbox),
 )
 
 
@@ -234,6 +246,8 @@ def test():
         assert sorted(a for a, _ in UPDATES.values()) == sorted(allowed), allowed
     assert pins('A="${A:-v0.6.6}"\nB="${C:-1}"\nGHOSTTY_VERSION="${GHOSTTY_VERSION:-1.3.1}"\n') == \
         {"A": "0.6.6", "GHOSTTY_VERSION": "1.3.1"}
+    assert winbox_version('<a href="https://download.mikrotik.com/routeros/winbox/4.5/WinBox_Linux.zip">'
+                          '<a href="/routeros/winbox/4.10/WinBox_Linux.zip"><a href="/winbox/9.9/WinBox.dmg">') == "4.10"
     assert verdict("x", "1.0", "1.0", "1.0") is None
     assert "re-run the installer to update to 7.3" in verdict("t", "7.2", None, "7.3")["note"]
     assert "not in fw13-hypr yet" in verdict("x", "1.0", "1.1", "1.2")["note"]

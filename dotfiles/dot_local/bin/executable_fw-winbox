@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# WinBox (MikroTik, /opt/winbox from install.sh, group `remote`); its launcher entry starts it through this.
+# It's Qt on XWayland only, and XWayland apps get no scaling here (force_zero_scaling), so Qt is told the focused
+# screen's Hyprland scale. shortcut: one scale for all screens, read at start; per-screen QT_SCREEN_SCALE_FACTORS
+# didn't apply (XWayland's output names), move it and restart it if it's the wrong size on another screen.
+set -euo pipefail
+scale="$(hyprctl -j monitors 2>/dev/null | python3 -c \
+  'import json, sys; print(next((m["scale"] for m in json.load(sys.stdin) if m["focused"]), 1))' 2>/dev/null || echo 1)"
+export QT_SCALE_FACTOR="$scale"
+exec /opt/winbox/WinBox "$@"

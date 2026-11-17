@@ -41,6 +41,11 @@ FWTOOL_SHA256="${FWTOOL_SHA256:-ebc2f3ca300dac6f484c02d058833372ff8dd3c23f2a74b6
 # (android-tools, 70-dev.txt) instead of the bundled one, so two adb versions never fight over the phone.
 SCRCPY_VERSION="${SCRCPY_VERSION:-v5.0.1}"
 SCRCPY_SHA256="${SCRCPY_SHA256:-9f969d30cc574816077edecda65719c1c70b0aee1df1ba5fa00779ac07b8fd6e}"
+# WinBox (MikroTik router admin; user decision: MikroTik's official Linux build, not Flathub's wrapper; not in Fedora):
+# the zip → /opt/winbox, sha256 pinned (MikroTik's WinBox_Linux.zip.sha256); launcher entry runs fw-winbox (scaling).
+# Its libraries (xcb-util-*, libxkbcommon-x11, fontconfig, libglvnd) come with fcitx5 and Qt 6, no extra packages.
+WINBOX_VERSION="${WINBOX_VERSION:-4.5}"
+WINBOX_SHA256="${WINBOX_SHA256:-5192817089eb91ac5d03edc68661b2603ef81f8098627ab4fd9425b6cc7546a2}"
 # DBeaver CE (database tool; user decision: the official RPM from github.com/dbeaver/dbeaver releases, not Flathub;
 # not in Fedora). Bundles its own Java, no dependencies. sha256 pinned (GitHub's asset digest); bump both together.
 DBEAVER_VERSION="${DBEAVER_VERSION:-26.2.2}"
@@ -83,7 +88,7 @@ declare -A GROUP_INFO=(
   [android]="72-android.txt|adb/fastboot + scrcpy phone mirroring (official release)"
   [raspberrypi]="74-raspberrypi.txt|Raspberry Pi Imager: write Pi OS to SD cards (Fedora)"
   [diagnostics]="62-diagnostics.txt|Hardware diagnosis: sensors, SSD health, GPU, Wi-Fi/Bluetooth/location, audio/webcam, input, stress tests, boot RAM test (Fedora, CLI)"
-  [remote]="31-remote.txt|Remote Desktop Manager (Devolutions repo, ~1.2 GB)"
+  [remote]="31-remote.txt|Remote Desktop Manager (Devolutions repo, ~1.2 GB) + WinBox (MikroTik, official)"
   [windows]="32-windows.txt|Windows 11 VM for Office etc. (dockur/windows in podman + FreeRDP; ~6 GB download + up to 64 GB disk on first start)"
   [warp]="97-warp.txt|Cloudflare WARP + the bar's cloud icon (Cloudflare repo, warp-svc)"
   [firewall]="94-rpm-build.txt 95-citadel.txt|Citadel outbound firewall, built from source"
@@ -230,6 +235,7 @@ print_plan() {
   on ghostty && ! skipped ghostty-official && echo "  build ghostty-official $GHOSTTY_VERSION RPM"
   echo "  framework_tool $FWTOOL_VERSION download (if not current)"
   on android && ! skipped android-tools && echo "  scrcpy $SCRCPY_VERSION download into /opt/scrcpy (if not current)"
+  on remote && echo "  WinBox $WINBOX_VERSION download into /opt/winbox (if not current)"
   on database && ! skipped dbeaver-ce && echo "  dbeaver-ce $DBEAVER_VERSION RPM download (if not current)"
   if on artcraft; then for app in "${ARTCRAFT_APPS[@]}"; do
     v="${app^^}_VERSION"; skipped "$app" || echo "  $app ${!v} RPM download (if not current)"; done; fi
@@ -598,6 +604,20 @@ system_phase() {
       | $SUDO tee /usr/local/share/applications/scrcpy.desktop >/dev/null
     echo "$SCRCPY_VERSION" | $SUDO tee /opt/scrcpy/.version >/dev/null
     rm -rf "$sct"
+  fi
+  if on remote && [[ $(cat /opt/winbox/.version 2>/dev/null) != "$WINBOX_VERSION" ]]; then
+    say "WinBox $WINBOX_VERSION (MikroTik router admin, official Linux build)"
+    local wbt; wbt="$(mktemp -d)"
+    curl -fsSL -o "$wbt/w.zip" "https://download.mikrotik.com/routeros/winbox/$WINBOX_VERSION/WinBox_Linux.zip" \
+      && echo "$WINBOX_SHA256  $wbt/w.zip" | sha256sum -c --status || { rm -rf "$wbt"; die "WinBox download failed or checksum mismatch"; }
+    python3 -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "$wbt/w.zip" "$wbt"  # no unzip on Minimal
+    $SUDO install -D -m 0755 "$wbt/WinBox" /opt/winbox/WinBox
+    $SUDO install -D -m 0644 "$wbt/assets/img/winbox.png" /opt/winbox/winbox.png
+    $SUDO install -d /usr/local/share/applications
+    printf '[Desktop Entry]\nType=Application\nName=WinBox\nComment=Manage MikroTik routers\nExec=fw-winbox\nIcon=/opt/winbox/winbox.png\nTerminal=false\nCategories=Network;\nStartupWMClass=WinBox\n' \
+      | $SUDO tee /usr/local/share/applications/winbox.desktop >/dev/null
+    echo "$WINBOX_VERSION" | $SUDO tee /opt/winbox/.version >/dev/null
+    rm -rf "$wbt"
   fi
   # Timeshift schedules itself (its own /etc/cron.d jobs); our old fw-timeshift timer ran every check a second time.
   if [[ -e /etc/systemd/system/fw-timeshift.timer ]]; then

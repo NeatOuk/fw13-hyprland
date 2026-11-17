@@ -185,7 +185,7 @@ class AppsPage(Page):
         text = f"{n_apps} app update{'s' if n_apps != 1 else ''}" if n_apps else "Apps are up to date"
         self.row(text, box, hint=" · ".join(hint))
         shown = {a["package"] for a in self.list}
-        for what, v in (self.up or {}).items():  # framework_tool, scrcpy: no launcher entry
+        for what, v in (self.up or {}).items():  # framework_tool, scrcpy, WinBox: not dnf/Flatpak apps
             if what not in shown:
                 self.row(v["name"], None, hint=f"Update available → {v['latest']} · {v['note']}")
 

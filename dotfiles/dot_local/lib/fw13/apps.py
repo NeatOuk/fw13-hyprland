@@ -56,7 +56,7 @@ SKIP_FILE = os.path.join(HOME, ".config/fw13/skip-packages")
 GNOME_NEEDS = {"gnome-software", "nautilus", "gnome-control-center", "ptyxis", "loupe", "papers",
                "gnome-text-editor", "showtime", "decibels"}
 OUR_DIR = os.path.join(HOME, ".local/share/fw13/")
-OUR_ENTRIES = {"scrcpy.desktop"}  # written by install.sh into /usr/local/share/applications
+OUR_ENTRIES = {"scrcpy.desktop", "winbox.desktop"}  # written by install.sh into /usr/local/share/applications
 # (word in Exec or path, who installed it) for entries no package owns
 INSTALLERS = (("steam", "Steam"), ("lutris", "Lutris"), ("heroic", "Heroic"), ("wine", "Wine"),
               ("--app-id=", "Chromium (web app)"), ("jetbrains", "JetBrains Toolbox"))
