@@ -18,10 +18,11 @@
 {{ if not (lookPath "remotedesktopmanager") }}
 .local/share/applications/com.devolutions.remotedesktopmanager.desktop
 {{ end }}
-# Windows VM launcher + helper only with FreeRDP (group `windows`)
+# Windows VM launcher + helper, and saved RDP connections (fw-rdp), only with FreeRDP (group `windows`)
 {{ if not (lookPath "sdl-freerdp") }}
 .local/share/applications/fw-windows.desktop
 .local/bin/fw-windows
+.local/bin/fw-rdp
 {{ end }}
 # DBeaver launcher + first-run dark theme only when it's installed (group `database`)
 {{ if not (lookPath "dbeaver-ce") }}

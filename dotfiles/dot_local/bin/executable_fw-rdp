@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Saved Remote Desktop (RDP) connections that open like the Windows VM (fw-windows): FreeRDP full screen, remote mode
+# on while focused (hypr rules match every sdl-freerdp window), clipboard, sound, a launcher entry per connection.
+#   fw-rdp add NAME HOST USER [DOMAIN]   save it; asks for the password once (kept in the keyring, never in argv)
+#   fw-rdp NAME                          connect (the launcher entry runs this)
+#   fw-rdp list | remove NAME | test
+# Connections live in ~/.config/fw13/rdp/NAME (host, user, domain); entries in ~/.local/share/applications/fw-rdp-NAME.desktop.
+# The server's certificate is trusted on first connect and FreeRDP warns if it changes later (/cert:tofu).
+set -euo pipefail
+DIR="${XDG_CONFIG_HOME:-$HOME/.config}/fw13/rdp"
+APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+
+valid_name() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$ ]]; }
+valid_field() { [[ -n $1 && $1 =~ ^[^[:space:]\;=\\]+$ ]]; }  # one token; no ; = \ (a .desktop/FreeRDP separator)
+
+entry() {  # desktop entry for NAME on stdout
+  printf '[Desktop Entry]\nType=Application\nName=%s (Remote Desktop)\nComment=RDP to %s\nExec=fw-rdp %s\nIcon=preferences-desktop-remote-desktop\nTerminal=false\nCategories=Network;RemoteAccess;\n' \
+    "$1" "$2" "$1"
+}
+
+add() {
+  local name=$1 host=$2 user=$3 domain=${4:-}
+  valid_name "$name" || { echo "name: letters, digits, - and _ (up to 40)" >&2; exit 2; }
+  valid_field "$host" && valid_field "$user" && { [[ -z $domain ]] || valid_field "$domain"; } ||
+    { echo "host, user and domain can't contain spaces, ; = or \\" >&2; exit 2; }
+  mkdir -p "$DIR" "$APPS"
+  echo "Password for $user@$host (kept in the keyring):"
+  secret-tool store --label="fw13 RDP $name" service fw-rdp name "$name"
+  printf 'host=%s\nuser=%s\ndomain=%s\n' "$host" "$user" "$domain" > "$DIR/$name"
+  entry "$name" "$host" > "$APPS/fw-rdp-$name.desktop"
+  echo "Saved: open \"$name (Remote Desktop)\" from the launcher, or run fw-rdp $name"
+}
+
+connect() {
+  local name=$1 host="" user="" domain="" pw
+  valid_name "$name" && [[ -r $DIR/$name ]] || { fw-notify "Remote Desktop" "No saved connection \"$name\" (fw-rdp list)"; exit 1; }
+  while IFS='=' read -r k v; do
+    case $k in host) host=$v ;; user) user=$v ;; domain) domain=$v ;; esac
+  done < "$DIR/$name"
+  pw=$(secret-tool lookup service fw-rdp name "$name" 2>/dev/null) ||
+    { fw-notify "Remote Desktop" "No password for \"$name\" in the keyring: run fw-rdp add again"; exit 1; }
+  # one argument per line on stdin: the password stays off the command line (as in fw-windows)
+  { printf '%s\n' "/v:$host" "/u:$user" "/p:$pw" /cert:tofu /dynamic-resolution -grab-keyboard +clipboard /sound "/title:$name"
+    [[ -n $domain ]] && printf '%s\n' "/d:$domain"; } |
+    SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=1 exec sdl-freerdp /args-from:stdin
+}
+
+selftest() {
+  valid_name office && valid_name my-pc_2 && ! valid_name "" && ! valid_name "../x" && ! valid_name "a b" && ! valid_name -x
+  valid_field 10.0.0.5 && valid_field host.lan:3390 && ! valid_field "a b" && ! valid_field "a;b" && ! valid_field "a=b" && ! valid_field ""
+  [[ $(entry pc 10.0.0.5 | grep '^Exec=') == "Exec=fw-rdp pc" ]]
+  echo ok
+}
+
+case "${1:-}" in
+  add) [[ $# -ge 4 ]] || { echo "usage: fw-rdp add NAME HOST USER [DOMAIN]" >&2; exit 2; }; add "$2" "$3" "$4" "${5:-}" ;;
+  list) for f in "$DIR"/*; do [[ -f $f ]] && printf '%s\t%s\n' "${f##*/}" "$(sed -n 's/^host=//p' "$f")"; done; true ;;
+  remove)
+    valid_name "${2:-}" || { echo "usage: fw-rdp remove NAME" >&2; exit 2; }
+    rm -f "$DIR/$2" "$APPS/fw-rdp-$2.desktop"
+    secret-tool clear service fw-rdp name "$2" 2>/dev/null || true
+    echo "Removed $2" ;;
+  test) selftest ;;
+  ""|-h|--help) sed -n '4,6p' "$0" | sed 's/^# *//' ;;
+  *) connect "$1" ;;
+esac
