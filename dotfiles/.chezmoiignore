@@ -19,7 +19,7 @@
 .local/share/applications/com.devolutions.remotedesktopmanager.desktop
 {{ end }}
 # Windows VM launcher + helper, and saved RDP connections (fw-rdp), only with FreeRDP (group `windows`)
-{{ if not (lookPath "sdl-freerdp") }}
+{{ if not (lookPath "xfreerdp") }}
 .local/share/applications/fw-windows.desktop
 .local/bin/fw-windows
 .local/bin/fw-rdp

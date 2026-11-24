@@ -70,7 +70,7 @@ end)
 local auto_remote = false
 hl.on("window.active", function()
   local w = hl.get_active_window()
-  local rdm = w ~= nil and (w.class == "RemoteDesktopManager" or w.class == "com.freerdp.client.sdl3")
+  local rdm = w ~= nil and (w.class == "RemoteDesktopManager" or w.class == "xfreerdp")
   if rdm and hl.get_current_submap() ~= "remote" then
     auto_remote = true
     hl.dispatch(hl.dsp.submap("remote"))

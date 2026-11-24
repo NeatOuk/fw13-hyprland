@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Windows 11 in a VM (group `windows`, user decision; Omarchy's approach): dockur/windows runs QEMU/KVM in a rootless
-# podman container, the desktop opens in FreeRDP (sdl-freerdp, native Wayland). The launcher entry runs `fw-windows`.
+# podman container, the desktop opens in FreeRDP (xfreerdp). The launcher entry runs `fw-windows`.
 #  - first start downloads Windows from Microsoft (~6 GB) and installs it unattended (~20 min): the progress shows in
 #    dockur's web viewer (http://127.0.0.1:8006) and the desktop opens when it's done (then marked .fw-installed)
 #  - ready = dockur's "started successfully" log line for this container (fresh per start: --rm --replace)
@@ -56,8 +56,9 @@ start() {
     fw-notify "Windows" "Couldn't separate conmon from the VM's network helper: a Citadel route may miss some of Windows' traffic"
 }
 
-# Windows' scaling = the focused screen's Hyprland scale (where the window opens): with SDL's pixel-sized window
-# (SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY, else the picture fills a quarter of it) FreeRDP no longer sends one itself.
+# xfreerdp, not sdl-freerdp: on XWayland (no scaling here, force_zero_scaling) it sees real pixels, so /f fills the
+# screen at its size; sdl-freerdp 3.32 got size or scale wrong on fractional screens in every mode tried (logical vs pixel
+# sizes, its wlroots fallback). Windows' scaling = the focused screen's Hyprland scale, where the window opens.
 scale_pct() {
   hyprctl -j monitors 2>/dev/null | python3 -c \
     'import json, sys; print(min(500, max(100, round(100 * next((m["scale"] for m in json.load(sys.stdin) if m["focused"]), 1)))))' \
@@ -65,9 +66,9 @@ scale_pct() {
 }
 connect() {
   # one argument per line on stdin: the password stays off the command line
-  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore "/scale-desktop:$(scale_pct)" /dynamic-resolution -grab-keyboard +clipboard \
+  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore "/scale-desktop:$(scale_pct)" /f /dynamic-resolution -grab-keyboard +clipboard \
     /sound /microphone "/drive:Windows,$SHARE" /title:Windows |
-    SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=1 exec sdl-freerdp /args-from:stdin
+    exec xfreerdp /args-from:stdin
 }
 
 case "${1:-open}" in
