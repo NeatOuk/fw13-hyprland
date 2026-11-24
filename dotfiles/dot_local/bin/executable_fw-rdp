@@ -31,6 +31,13 @@ add() {
   echo "Saved: open \"$name (Remote Desktop)\" from the launcher, or run fw-rdp $name"
 }
 
+# Windows' scaling = the focused screen's Hyprland scale (where the window opens): with SDL's pixel-sized window
+# (SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY, else the picture fills a quarter of it) FreeRDP no longer sends one itself.
+scale_pct() {
+  hyprctl -j monitors 2>/dev/null | python3 -c \
+    'import json, sys; print(min(500, max(100, round(100 * next((m["scale"] for m in json.load(sys.stdin) if m["focused"]), 1)))))' \
+    2>/dev/null || echo 100
+}
 connect() {
   local name=$1 host="" user="" domain="" pw
   valid_name "$name" && [[ -r $DIR/$name ]] || { fw-notify "Remote Desktop" "No saved connection \"$name\" (fw-rdp list)"; exit 1; }
@@ -40,8 +47,8 @@ connect() {
   pw=$(secret-tool lookup service fw-rdp name "$name" 2>/dev/null) ||
     { fw-notify "Remote Desktop" "No password for \"$name\" in the keyring: run fw-rdp add again"; exit 1; }
   # one argument per line on stdin: the password stays off the command line (as in fw-windows)
-  { printf '%s\n' "/v:$host" "/u:$user" "/p:$pw" /cert:tofu /dynamic-resolution -grab-keyboard +clipboard /sound "/title:$name"
-    [[ -n $domain ]] && printf '%s\n' "/d:$domain"; } |
+  { printf '%s\n' "/v:$host" "/u:$user" "/p:$pw" /cert:tofu "/scale-desktop:$(scale_pct)" /dynamic-resolution -grab-keyboard +clipboard /sound "/title:$name"
+    if [[ -n $domain ]]; then printf '%s\n' "/d:$domain"; fi; } |
     SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=1 exec sdl-freerdp /args-from:stdin
 }
 

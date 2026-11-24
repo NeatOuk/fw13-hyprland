@@ -56,11 +56,18 @@ start() {
     fw-notify "Windows" "Couldn't separate conmon from the VM's network helper: a Citadel route may miss some of Windows' traffic"
 }
 
+# Windows' scaling = the focused screen's Hyprland scale (where the window opens): with SDL's pixel-sized window
+# (SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY, else the picture fills a quarter of it) FreeRDP no longer sends one itself.
+scale_pct() {
+  hyprctl -j monitors 2>/dev/null | python3 -c \
+    'import json, sys; print(min(500, max(100, round(100 * next((m["scale"] for m in json.load(sys.stdin) if m["focused"]), 1)))))' \
+    2>/dev/null || echo 100
+}
 connect() {
   # one argument per line on stdin: the password stays off the command line
-  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore /dynamic-resolution -grab-keyboard +clipboard \
+  printf '%s\n' /v:127.0.0.1 "/u:$USER" "/p:$(password)" /cert:ignore "/scale-desktop:$(scale_pct)" /dynamic-resolution -grab-keyboard +clipboard \
     /sound /microphone "/drive:Windows,$SHARE" /title:Windows |
-    exec sdl-freerdp /args-from:stdin
+    SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=1 exec sdl-freerdp /args-from:stdin
 }
 
 case "${1:-open}" in
