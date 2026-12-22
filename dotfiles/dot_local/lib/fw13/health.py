@@ -261,7 +261,7 @@ def check_firmware(fw):
     if ups:
         names = ", ".join(f"{u['device']} {u['current']} → {u['new']}" for u in ups)
         return Result("firmware", WARN, f"BIOS {bios} · updates: {names}", "Settings → System → Firmware")
-    return Result("firmware", OK, f"BIOS {bios} · {msg or 'no updates'}", "")
+    return Result("firmware", WARN if msg.startswith("Can't tell") else OK, f"BIOS {bios} · {msg or 'no updates'}", "")
 
 
 def check_fingerprint(fw):
@@ -553,7 +553,7 @@ def check_updates():
     if ups:
         return Result("updates", WARN, f"{len(ups)} firmware update(s): " +
                       ", ".join(f"{u['device']} → {u['new']}" for u in ups), "Settings → System → Firmware")
-    return Result("updates", OK, msg or "no firmware updates", "")
+    return Result("updates", WARN if msg.startswith("Can't tell") else OK, msg or "no firmware updates", "")
 
 
 def check_battery_health():

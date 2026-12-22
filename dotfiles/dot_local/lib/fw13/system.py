@@ -3,11 +3,14 @@
 Setters go through systemd's D-Bus services, so the running polkit agent asks for the password — no sudo.
 All of these may block (polkit prompt, LVFS lookups): call them from a worker thread.
 """
+import glob
 import json
 import os
 import re
 import shutil
 import subprocess
+import sys
+import time
 
 REPORT = os.path.expanduser("~/.local/state/fw13-hypr/install-report.txt")
 HOSTNAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
@@ -92,6 +95,14 @@ def set_hostname(name):
 # --- software updates --------------------------------------------------------
 
 SYSTEM_DNF_CACHE = "/var/cache/libdnf5"  # dnf5's system_cachedir default, where dnf-makecache.timer writes
+FWUPD_LIST = "/var/lib/fwupd/metadata/lvfs/firmware.xml.zst"  # fwupd-refresh.timer downloads it daily
+MAX_LIST_AGE = 7  # days. shortcut: Fedora publishes updates almost daily; raise it if a quiet week ever trips this
+
+
+def package_list_age():
+    """Days since dnf last downloaded a new list of Fedora updates, None when there is none."""
+    times = [os.path.getmtime(p) for p in glob.glob(f"{SYSTEM_DNF_CACHE}/updates-{'[0-9a-f]' * 16}/repodata/repomd.xml")]
+    return (time.time() - max(times)) / 86400 if times else None
 
 def package_upgrades():
     """([(name, new version)], message); the list is None when the check failed. Read-only and offline: `dnf5
@@ -99,7 +110,11 @@ def package_upgrades():
     system one: as a user dnf5 reads ~/.cache/libdnf5, which nothing refreshes, so it said "up to date" for weeks."""
     rc, out, err = _run("dnf5", "-q", "--cacheonly", f"--setopt=cachedir={SYSTEM_DNF_CACHE}", "check-upgrade",
                         timeout=120)
-    if rc == 0:
+    if rc == 0:  # only believed when the list it was compared with is recent
+        age = package_list_age()
+        if age is None or age > MAX_LIST_AGE:
+            return None, ("Can't tell if there are updates: the package list is "
+                          + ("missing" if age is None else f"{int(age)} days old") + ". Run: sudo dnf makecache --refresh")
         return [], "Everything is up to date"
     if rc != 100:
         return None, _err(rc, err, "Checking for updates")[1]
@@ -121,8 +136,17 @@ def firmware_updates():
     """(updates, message). updates: [{device, current, new, urgency}]; message explains an empty list.
 
     Read-only: `fwupdmgr get-updates`. Never refreshes metadata (that is `fwupdmgr refresh`, run by the
-    fwupd-refresh timer); missing/old metadata just shows fwupdmgr's own note.
+    fwupd-refresh timer); with missing/old metadata the message says so instead of "up to date".
     """
+    def none():
+        try:
+            age = (time.time() - os.path.getmtime(FWUPD_LIST)) / 86400
+        except OSError:
+            age = None
+        if age is None or age > MAX_LIST_AGE:
+            return [], ("Can't tell if there are updates: the firmware list is "
+                        + ("missing" if age is None else f"{int(age)} days old") + ". Run: fwupdmgr refresh --force")
+        return [], "Everything is up to date"
     rc, out, err = _run("fwupdmgr", "get-updates", "--json", timeout=120)
     if rc == 127:
         return [], err
@@ -136,7 +160,7 @@ def firmware_updates():
     if not isinstance(data, dict):
         data = {}
     if rc == 2:  # "No updates available" / nothing to do
-        return [], "Everything is up to date"
+        return none()
     error = data.get("Error")
     if error:  # with --json, fwupdmgr reports failures on stdout as {"Error": {...}}
         msg = error.get("Message") if isinstance(error, dict) else str(error)
@@ -154,7 +178,7 @@ def firmware_updates():
     if ups:
         return ups, ""
     if rc == 0 and "Devices" in data:
-        return [], "Everything is up to date"
+        return none()
     _ok, msg = _err(rc or 1, err, "Checking for updates")
     return [], msg
 
@@ -226,3 +250,37 @@ def about():
             ("Memory", memory()), ("Disk (/)", disk())]
     rows += [("Graphics", g) for g in gpus()]
     return [(k, v) for k, v in rows if v]
+
+
+def test():
+    global _run, package_list_age, FWUPD_LIST
+    calls, real = [], (_run, package_list_age, FWUPD_LIST)
+
+    def fake(rc, out=""):
+        def run(*cmd, **_kw):
+            calls.append(cmd)
+            return rc, out, ""
+        return run
+    try:
+        _run, package_list_age = fake(0), lambda: 0.5
+        assert package_upgrades() == ([], "Everything is up to date")
+        assert f"--setopt=cachedir={SYSTEM_DNF_CACHE}" in calls[0]  # a user's own cache is never refreshed
+        for age, word in ((40.2, "40 days old"), (None, "missing")):  # an old or absent list never means up to date
+            package_list_age = lambda age=age: age
+            ups, msg = package_upgrades()
+            assert ups is None and word in msg, msg
+        _run = fake(100, "zstd.x86_64  1.6.0-1.fc44  updates\n")
+        assert package_upgrades() == ([("zstd", "1.6.0-1.fc44")], "1 package update")
+        _run = fake(1)
+        assert package_updates()[0] is None
+        _run, FWUPD_LIST = fake(0, '{"Devices": []}'), "/proc/self/stat"  # always fresh
+        assert firmware_updates() == ([], "Everything is up to date")
+        FWUPD_LIST = "/nonexistent"
+        assert "missing" in firmware_updates()[1]
+    finally:
+        _run, package_list_age, FWUPD_LIST = real
+    print("ok")
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["test"]:
+    test()

@@ -171,20 +171,26 @@ def flatpaks():
 
 
 def flatpak_updates():
-    """{(installation, app id): new version}; needs the network, so callers run it in the background.
-    A failing installation (offline, no remote) just adds nothing."""
-    ups = {}
+    """({(installation, app id): new version}, ["Flatpak"] when a check failed, else []); needs the network, so
+    callers run it in the background."""
+    ups, failed = {}, []
     for inst in ("user", "system"):
         try:
             p = subprocess.run(["flatpak", "remote-ls", "--updates", "--app", f"--{inst}",
                                 "--columns=application,version"], capture_output=True, text=True, timeout=60)
+        except FileNotFoundError:  # no flatpak: nothing to update
+            return {}, []
         except (OSError, subprocess.TimeoutExpired):
+            failed = ["Flatpak"]
             continue
-        for line in p.stdout.splitlines() if p.returncode == 0 else []:
+        if p.returncode:
+            failed = ["Flatpak"]
+            continue
+        for line in p.stdout.splitlines():
             app, _, ver = line.partition("\t")
             if app.strip():
                 ups[(inst, app.strip())] = ver.strip()
-    return ups
+    return ups, failed
 
 
 def other_installer(path, keys):

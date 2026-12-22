@@ -1,7 +1,7 @@
 """Newer official releases of the apps install.sh builds or downloads itself, which dnf can't see.
 
 Used by Settings → Apps. Each source is asked over the network (GitHub's API, Anthropic's apt index, telegram.org's
-download redirect), so callers run check() in the background; a source that fails is just left out.
+download redirect), so callers run check() in the background; a source that fails is named, never taken for "no update".
 
   python3 -m fw13.upstream        list: name, installed, version in install.sh, latest release
   python3 -m fw13.upstream test   self-check (offline)
@@ -210,8 +210,9 @@ def still_newer(ups):
 
 
 def check():
-    """{package or path: verdict} for every installed app with a newer release; needs the network."""
-    pinned, out = read_pins(), {}
+    """({package or path: verdict} for every installed app with a newer release, [names that couldn't be checked]);
+    needs the network."""
+    pinned, out, failed = read_pins(), {}, []
     for what, name, var, latest in SOURCES:
         pin = pinned.get(var) if var else None
         have = installed(what, pin)
@@ -219,11 +220,21 @@ def check():
             continue
         try:
             v = verdict(name, have, pin, latest())
-        except Exception:  # noqa: BLE001 — offline, rate-limited or a changed page: that source just reports nothing
+        except Exception:  # noqa: BLE001 — offline, rate-limited or a changed page
+            failed.append(name)
             continue
         if v:
             out[what] = v
-    return out
+    return out, failed
+
+
+def headline(n, pending, failed):
+    """The Apps page's first line: "up to date" only when every check has finished and worked."""
+    if n:
+        return f"{n} app update{'s' if n != 1 else ''}"
+    if pending:
+        return "Checking for updates…"
+    return "Couldn't check everything" if failed else "Apps are up to date"
 
 
 def test():
@@ -253,6 +264,16 @@ def test():
     assert "not in fw13-hypr yet" in verdict("x", "1.0", "1.1", "1.2")["note"]
     assert "once it's bumped" in verdict("x", "1.1", "1.1", "1.2")["note"]
     assert verdict("x", "1.2", "1.1", "1.1") is None  # installed newer than the pin: nothing to do
+    assert headline(0, False, []) == "Apps are up to date" and headline(2, True, ["x"]) == "2 app updates"
+    assert headline(0, True, []) == "Checking for updates…" and headline(0, False, ["x"]) == "Couldn't check everything"
+    global SOURCES
+    real = SOURCES
+    try:  # a source that fails is reported, not dropped
+        SOURCES = (("/", "Broken", None, lambda: 1 / 0),)
+        globals()["installed"], keep = (lambda _w, _p: "1.0"), installed
+        assert check() == ({}, ["Broken"])
+    finally:
+        SOURCES, globals()["installed"] = real, keep
     gone = {"/nonexistent/fw13": {"target": "1.0", "latest": "1.1"}}
     assert still_newer(gone) == gone and still_newer({}) == {}
     checkout = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../../../install.sh")  # run from the repo
@@ -265,5 +286,8 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["test"]:
         test()
     else:
-        for k, v in check().items():
+        ups, missed = check()
+        for v in ups.values():
             print(f"{v['name']}: {v['installed']} → {v['latest']} ({v['note']})")
+        if missed:
+            print(f"Couldn't check: {', '.join(missed)}")

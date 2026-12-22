@@ -5,7 +5,8 @@
                        keeps it fresh) and fwupd firmware updates (fwupdmgr get-updates, metadata from
                        fwupd-refresh.timer) and print them; in Hyprland, notify (Update now / Later) when either
                        count changed or a day after the last notice; Ask Jarvis asks whether it's safe to update
-                       now. What fw-updates.timer runs.
+                       now. When the check fails or dnf's package list is old, notify that once a day instead of
+                       staying quiet. What fw-updates.timer runs.
   fw-updates run       open `fw-updates apply` in a terminal
   fw-updates apply     in a terminal: Timeshift snapshot (fw-timeshift-setup if Timeshift isn't set up yet; a failed
                        snapshot stops here unless you type y; only the newest KEEP "before dnf upgrade" snapshots
@@ -74,12 +75,15 @@ def jarvis_argv(n, fw):
 
 def check():
     n, msg = system.package_updates()
+    state, now = load_state(), time.time()
     if n is None:
         print(msg)
+        if now - state.get("failed_at", 0) >= DAY and notify.in_hyprland() and notify.available() and \
+                notify.send("fw-updates", "Couldn't check for updates", msg, [], icon="dialog-warning", timeout=30000) is not None:
+            write_state({**state, "failed_at": now})
         return 1
     fw = firmware()
     print(summary(n, fw))
-    state, now = load_state(), time.time()
     if n == 0 and not fw:
         if state.pop("notified", None) is not None:  # up to date: the next update notifies at once
             state.pop("notified_fw", None)

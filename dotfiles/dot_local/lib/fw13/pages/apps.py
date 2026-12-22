@@ -42,6 +42,7 @@ class AppsPage(Page):
         self.pk = None       # ([(name, version)] or None, message) from dnf's cache
         self.fp = None       # {(installation, app id): version} from the Flatpak remotes; None = checking
         self.up = None       # upstream.check(): newer releases of the apps install.sh builds; None = checking
+        self.fp_failed = self.up_failed = ()  # names the last check couldn't reach
         self.loading = False
         self.loaded_at = 0.0
         self.hooked = False
@@ -66,9 +67,9 @@ class AppsPage(Page):
         """Re-read the apps and dnf's cache (local, fast); flatpak=True also asks the Flatpak remotes (network)."""
         if flatpak:
             self.fp = None
-            bg(apps.flatpak_updates, self.got_flatpak, fail=lambda _e: {})
+            bg(apps.flatpak_updates, self.got_flatpak, fail=lambda _e: ({}, ["Flatpak"]))
             self.up = None
-            bg(upstream.check, self.got_upstream, fail=lambda _e: {})
+            bg(upstream.check, self.got_upstream, fail=lambda _e: ({}, ["official releases"]))
         if self.loading:
             return
         self.loading = True
@@ -82,12 +83,12 @@ class AppsPage(Page):
             self.up = {w: v for w, v in self.up.items() if w in up}
         self.render()
 
-    def got_flatpak(self, ups):
-        self.fp = ups
+    def got_flatpak(self, res):
+        self.fp, self.fp_failed = res
         self.render()
 
-    def got_upstream(self, ups):
-        self.up = ups
+    def got_upstream(self, res):
+        self.up, self.up_failed = res
         self.render()
 
     def update_of(self, app):
@@ -182,7 +183,10 @@ class AppsPage(Page):
         if total:
             box.pack_start(button("Update all…", lambda: launch(*UPDATE_ALL), "primary"), False, False, 0)
             hint.append("Update all takes a Timeshift snapshot first; the terminal asks for your password")
-        text = f"{n_apps} app update{'s' if n_apps != 1 else ''}" if n_apps else "Apps are up to date"
+        failed = [*(self.fp_failed if self.fp is not None else ()), *(self.up_failed if self.up is not None else ())]
+        if failed:
+            hint.append(f"couldn't check: {', '.join(failed)}")
+        text = upstream.headline(n_apps, self.fp is None or self.up is None, failed or ups is None)
         self.row(text, box, hint=" · ".join(hint))
         shown = {a["package"] for a in self.list}
         for what, v in (self.up or {}).items():  # framework_tool, scrcpy, WinBox: not dnf/Flatpak apps
