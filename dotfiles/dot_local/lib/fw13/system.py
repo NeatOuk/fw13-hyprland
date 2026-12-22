@@ -91,10 +91,14 @@ def set_hostname(name):
 
 # --- software updates --------------------------------------------------------
 
+SYSTEM_DNF_CACHE = "/var/cache/libdnf5"  # dnf5's system_cachedir default, where dnf-makecache.timer writes
+
 def package_upgrades():
     """([(name, new version)], message); the list is None when the check failed. Read-only and offline: `dnf5
-    --cacheonly check-upgrade` (exit 100 = updates) on the cache dnf-makecache.timer keeps fresh."""
-    rc, out, err = _run("dnf5", "-q", "--cacheonly", "check-upgrade", timeout=120)
+    --cacheonly check-upgrade` (exit 100 = updates) on the cache dnf-makecache.timer keeps fresh. That cache is the
+    system one: as a user dnf5 reads ~/.cache/libdnf5, which nothing refreshes, so it said "up to date" for weeks."""
+    rc, out, err = _run("dnf5", "-q", "--cacheonly", f"--setopt=cachedir={SYSTEM_DNF_CACHE}", "check-upgrade",
+                        timeout=120)
     if rc == 0:
         return [], "Everything is up to date"
     if rc != 100:
