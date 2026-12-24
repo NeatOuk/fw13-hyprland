@@ -83,6 +83,15 @@ def socket_path():
     return found[-1] if found else None
 
 
+def receive(s, due):
+    """The next bytes from s, or None once `due` (monotonic time; None = no deadline) has passed."""
+    s.settimeout(max(due - time.monotonic(), 0) if due else None)
+    try:
+        return s.recv(4096)
+    except (socket.timeout, BlockingIOError):  # BlockingIOError: already due, so the timeout was 0 (non-blocking)
+        return None
+
+
 def run():
     names = launcher_names()
     update(names)
@@ -90,10 +99,8 @@ def run():
     s.connect(socket_path())
     buf, due = b"", None
     while True:
-        s.settimeout(max(due - time.monotonic(), 0) if due else None)
-        try:
-            chunk = s.recv(4096)
-        except socket.timeout:
+        chunk = receive(s, due)
+        if chunk is None:
             due = None
             update(names)
             continue
@@ -117,6 +124,12 @@ def selftest():
     assert '[desktop-entry="chromium-browser"]\noutput=DP-1\n' in text and "eDP-1" not in text
     assert rules([], mons, {}) == HEAD
     assert quote('a "b"') == '"a \\"b\\""'
+    a, b = socket.socketpair()
+    with a, b:
+        assert receive(a, time.monotonic() - 1) is None  # already due: used to crash with BlockingIOError
+        assert receive(a, time.monotonic() + 0.01) is None
+        b.sendall(b"x")
+        assert receive(a, None) == b"x"
     print("fw-notify-screens: ok")
 
 
