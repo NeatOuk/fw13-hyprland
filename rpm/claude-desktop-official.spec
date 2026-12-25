@@ -17,7 +17,7 @@
 
 Name:           claude-desktop-official
 Version:        %{cd_version}
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        Claude Desktop (Anthropic's official build)
 License:        LicenseRef-Anthropic-Proprietary
 URL:            https://code.claude.com/docs/en/desktop-linux
@@ -51,6 +51,16 @@ install -Dm0644 $res/gnome-search-provider/com.anthropic.Claude.search-provider.
 install -Dm0644 $res/gnome-search-provider/com.anthropic.Claude.SearchProvider.service \
   %{buildroot}%{_datadir}/dbus-1/services/com.anthropic.Claude.SearchProvider.service
 install -Dm0644 $res/linux-mime/com.anthropic.Claude.xml %{buildroot}%{_datadir}/mime/packages/com.anthropic.Claude.xml
+# Claude only uses the keyring by itself on desktops it knows (GNOME, KDE, …): on Hyprland sign-ins were never saved
+rm %{buildroot}%{_bindir}/claude-desktop
+cat > %{buildroot}%{_bindir}/claude-desktop <<'EOS'
+#!/bin/sh
+case "$XDG_CURRENT_DESKTOP" in
+  *Hyprland*) set -- --password-store=gnome-libsecret "$@" ;;
+esac
+exec /usr/lib/claude-desktop/claude-desktop "$@"
+EOS
+chmod 0755 %{buildroot}%{_bindir}/claude-desktop
 # `ccd` terminal launcher, when the build ships one (the .deb's postinst links it the same way)
 if [ -x $res/bin/ccd ]; then ln -s ../lib/claude-desktop/resources/bin/ccd %{buildroot}%{_bindir}/ccd; fi
 # file list: everything installed (the ccd link only exists in some builds)
@@ -61,5 +71,7 @@ if [ -x $res/bin/ccd ]; then ln -s ../lib/claude-desktop/resources/bin/ccd %{bui
 /usr/lib/claude-desktop
 
 %changelog
+* Fri Dec 25 2026 fw13-hyprland - %{cd_version}-2
+- /usr/bin/claude-desktop is a wrapper: on Hyprland it passes --password-store=gnome-libsecret (sign-ins are saved)
 * Wed Oct 14 2026 fw13-hyprland - %{cd_version}-1
 - Official .deb repackaged (maintainer scripts' apt/AppArmor parts dropped, search provider + MIME types as files)
