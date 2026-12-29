@@ -6,7 +6,8 @@ launcher inside Hyprland: each gets a copy of its .desktop entry with NoDisplay=
 Hyprland session only (fuzzel ignores NotShowIn/OnlyShowIn, so entries meant for other desktops, such as
 "GNOME Settings", are hidden the same way). NoDisplay only hides menu entries: the apps still open files. GNOME's viewers
 still open files: defaults go in ~/.config/hyprland-mimeapps.list, which freedesktop/GIO read only when
-XDG_CURRENT_DESKTOP is Hyprland (GNOME keeps its own defaults). GNOME Files opens folders, Chromium opens web links.
+XDG_CURRENT_DESKTOP is Hyprland (GNOME keeps its own defaults). GNOME Files opens folders, the browser chosen in
+Settings (fw13.browser) opens web links.
 
 Run at every Hyprland start (autostart.lua) and by chezmoi when this file changes, so a package update or a newly
 installed GNOME app is picked up; files we wrote carry MARK and are rewritten, anything else is the user's and is
@@ -19,6 +20,7 @@ left alone. A default the user picks themselves (Files "Open With…" → "Alway
 import os
 import sys
 
+from . import browser
 from .apps import parse_entry
 
 MARK = "X-FW13-Generated=true"
@@ -47,7 +49,6 @@ WEB = ["x-scheme-handler/http", "x-scheme-handler/https", "x-scheme-handler/abou
        "text/html", "application/xhtml+xml"]
 DEFAULTS = [
     ("org.gnome.Nautilus.desktop", ["inode/directory"]),
-    ("chromium-browser.desktop", WEB),
     ("org.gnome.Loupe.desktop", None),       # pictures
     ("org.gnome.Papers.desktop", None),      # PDF, comics, DjVu
     ("org.gnome.TextEditor.desktop", None),  # text
@@ -179,7 +180,7 @@ def set_defaults():
         return {}  # the user's own Hyprland list: leave it
     mine = user_defaults()
     chosen = {}
-    for desktop_id, types in DEFAULTS:
+    for desktop_id, types in [(b, WEB) for b in browser.desktop_ids()] + DEFAULTS:
         path = find(desktop_id)
         text = read(path) if path else None
         if text is None:

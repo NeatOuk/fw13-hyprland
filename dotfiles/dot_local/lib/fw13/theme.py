@@ -1204,25 +1204,28 @@ def restore_fcitx():
         pass
 
 
-# ---- Chromium GTK mode --------------------------------------------------------------------------------------
+# ---- Chromium and Chrome GTK mode --------------------------------------------------------------------------------------
 
-CHROMIUM_DIR = os.path.expanduser("~/.config/chromium")
-CHROMIUM_DONE = "theme_chromium_gtk"  # fw13.store key: profile dirs chromium_gtk() has handled (once each)
+# (name, profile folder, browser process name). Chrome is Chromium underneath: same Preferences, same policies
+CHROMIUMS = [("Chromium", os.path.expanduser("~/.config/chromium"), "chromium-browse"),
+             ("Chrome", os.path.expanduser("~/.config/google-chrome"), "chrome")]
+CHROMIUM_DONE = "theme_chromium_gtk"  # fw13.store key: profile dirs chromium_gtk() has handled (once each; Chrome's as
+#                                        "Chrome/<profile>")
 CHROMIUM_FORCE = "chromium_gtk_force"  # fw13.store key: the Appearance switch (off by default): replaces a theme
 #                                        the user chose with GTK mode, at every login while Chromium is closed
 CHROMIUM_HINT = "theme_chromium_hint"  # fw13.store key: True when the setting was protected (Appearance hint)
 
 
-def _chromium_running():
-    """True if Chromium (any profile of ~/.config/chromium) is running, or we cannot tell."""
+def _chromium_running(b):
+    """True if browser `b` of CHROMIUMS (any profile) is running, or we cannot tell."""
     try:
-        r = subprocess.run(["pgrep", "-x", "chromium-browse"], stdout=subprocess.DEVNULL,
+        r = subprocess.run(["pgrep", "-x", b[2]], stdout=subprocess.DEVNULL,
                            stderr=subprocess.DEVNULL, timeout=5)
         if r.returncode == 0:
             return True
     except (OSError, subprocess.TimeoutExpired):
         return True
-    lock = os.path.join(CHROMIUM_DIR, "SingletonLock")
+    lock = os.path.join(b[1], "SingletonLock")
     if not os.path.lexists(lock):
         return False
     try:  # "<hostname>-<pid>": live if that pid exists on this host
@@ -1249,9 +1252,9 @@ def _mac_protected(path):
             or any(k.startswith("extensions.theme") for k in macs))
 
 
-def _chromium_profiles():
-    return [n for n in sorted(os.listdir(CHROMIUM_DIR)) if n not in ("System Profile", "Guest Profile")
-            and os.path.isfile(os.path.join(CHROMIUM_DIR, n, "Preferences"))]
+def _chromium_profiles(d):
+    return [n for n in sorted(os.listdir(d)) if n not in ("System Profile", "Guest Profile")
+            and os.path.isfile(os.path.join(d, n, "Preferences"))]
 
 
 def _chromium_own(theme, browser_theme):
@@ -1274,69 +1277,74 @@ def _chromium_theme(prefs):
     return data, theme, browser_theme
 
 
-def _chromium_hint_needed():
+def _chromium_hint_needed(d):
     """True while a profile still has the protected setting unset (the Appearance hint stays until then)."""
-    for name in _chromium_profiles():
-        prefs = os.path.join(CHROMIUM_DIR, name, "Preferences")
+    for name in _chromium_profiles(d):
+        prefs = os.path.join(d, name, "Preferences")
         try:
             _data, theme, browser_theme = _chromium_theme(prefs)
         except (OSError, ValueError, TypeError, AttributeError):
             continue
         if not _chromium_own(theme, browser_theme) and (
-                _mac_protected(prefs) or _mac_protected(os.path.join(CHROMIUM_DIR, name, "Secure Preferences"))):
+                _mac_protected(prefs) or _mac_protected(os.path.join(d, name, "Secure Preferences"))):
             return True
     return False
 
 
 def chromium_gtk():
-    """Chromium in GTK mode (its colours from the fw13 GTK theme, see apply_gtk()): set
+    """Chromium and Chrome in GTK mode (its colours from the fw13 GTK theme, see apply_gtk()): set
     extensions.theme.system_theme = 1 in each profile's Preferences, once per profile, only when the key is not
     there (a theme the user chose, incl. a theme extension or colour, is never overridden), Chromium is not
     running (it rewrites Preferences on exit) and the value is not MAC-protected. Only inside Hyprland.
     Returns None or a short note."""
     if not _in_hyprland():
         return None
-    if store.get(CHROMIUM_HINT) and not (os.path.isdir(CHROMIUM_DIR) and _chromium_hint_needed()):
-        _drop(CHROMIUM_HINT)  # GTK chosen in Chromium meanwhile, or the profile is gone
-    if not os.path.isdir(CHROMIUM_DIR):
-        return None
-    if store.get(CHROMIUM_FORCE):
-        return _chromium_force()
+    have = [b for b in CHROMIUMS if os.path.isdir(b[1])]
+    if store.get(CHROMIUM_HINT) and not any(_chromium_hint_needed(b[1]) for b in have):
+        _drop(CHROMIUM_HINT)  # GTK chosen in the browser meanwhile, or the profile is gone
+    one = _chromium_force if store.get(CHROMIUM_FORCE) else _chromium_gtk_once
+    return "; ".join(n for n in map(one, have) if n) or None
+
+
+def _chromium_gtk_once(b):
+    """chromium_gtk() for one browser of CHROMIUMS."""
+    who, d, _comm = b
+    key = "" if who == "Chromium" else who + "/"
     done = store.get(CHROMIUM_DONE)
     done = done if isinstance(done, list) else []
-    todo = [n for n in _chromium_profiles() if n not in done]
+    todo = [n for n in _chromium_profiles(d) if key + n not in done]
     if not todo:
         return None
-    if _chromium_running():
-        return "Chromium is running; GTK mode is set at the next login"
+    if _chromium_running(b):
+        return f"{who} is running; GTK mode is set at the next login"
     notes = []
     for name in todo:
-        prefs = os.path.join(CHROMIUM_DIR, name, "Preferences")
+        prefs = os.path.join(d, name, "Preferences")
         try:
             data, theme, browser_theme = _chromium_theme(prefs)
         except (OSError, ValueError):
             continue  # unreadable now: try again next login
         except (TypeError, AttributeError):
-            done.append(name)  # not the shape we know: left alone
+            done.append(key + name)  # not the shape we know: left alone
             continue
         if _chromium_own(theme, browser_theme):
-            done.append(name)  # the user's own choice
+            done.append(key + name)  # the user's own choice
             continue
-        if _mac_protected(prefs) or _mac_protected(os.path.join(CHROMIUM_DIR, name, "Secure Preferences")):
+        if _mac_protected(prefs) or _mac_protected(os.path.join(d, name, "Secure Preferences")):
             try:
                 store.set(CHROMIUM_HINT, True)
             except OSError:
                 pass
-            notes.append("Chromium protects its theme setting; choose GTK in Chromium's Settings → Appearance")
-            done.append(name)
+            notes.append(f"{who} protects its theme setting; choose GTK in {who}'s Settings → Appearance")
+            done.append(key + name)
             continue
         theme["system_theme"] = 1  # ui::SystemTheme::kGtk
         try:
             _atomic_user(prefs, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
         except OSError as e:
-            notes.append(f"Could not set Chromium's GTK mode: {e}")
+            notes.append(f"Could not set {who}'s GTK mode: {e}")
             continue
-        done.append(name)
+        done.append(key + name)
     try:
         store.set(CHROMIUM_DONE, done)
     except OSError:
@@ -1347,7 +1355,8 @@ def chromium_gtk():
 CHROMIUM_POLICY = os.path.join(DIR, "chromium-policy.json")  # /etc/chromium/policies/managed/fw13-theme.json links here
 
 
-CHROMIUM_POLICY_LINK = "/etc/chromium/policies/managed/fw13-theme.json"  # made by install.sh (root)
+CHROMIUM_POLICY_LINKS = ["/etc/chromium/policies/managed/fw13-theme.json",  # made by install.sh (root)
+                         "/etc/opt/chrome/policies/managed/fw13-theme.json"]
 
 
 def _chromium_browsers():
@@ -1372,9 +1381,10 @@ def chromium_policy(p, signal=True):
     Chromium builds its whole palette from that one seed and re-reads policies on SIGHUP. Only with the Appearance
     switch (CHROMIUM_FORCE) on; switched off, the file is emptied (the symlink in /etc/chromium/policies/managed
     stays valid, root made it once). Nothing happens unless the switch is on or the /etc link exists (then the
-    file is kept as "{}", so Chromium never reads a dangling link)."""
+    file is kept as "{}", so Chromium never reads a dangling link). Chrome reads the same file but gets no SIGHUP (not
+    tested there; it could quit): it follows at its own policy reload or next start."""
     on = bool(store.get(CHROMIUM_FORCE))
-    if not on and not os.path.exists(CHROMIUM_POLICY) and not os.path.islink(CHROMIUM_POLICY_LINK):
+    if not on and not os.path.exists(CHROMIUM_POLICY) and not any(map(os.path.islink, CHROMIUM_POLICY_LINKS)):
         return
     text = json.dumps({"BrowserThemeColor": p["accent"]} if on else {}) + "\n"
     try:
@@ -1404,13 +1414,14 @@ def _chromium_gtk_wanted(theme, browser_theme):
             or any(v != 0 for v in browser_theme.values()))
 
 
-def _chromium_force():
+def _chromium_force(b):
     """The Appearance switch is on: every profile ends up in GTK mode, replacing a theme or colour the user chose
     in Chromium, and a fixed Light/Dark mode (that is what the switch is for). Same limits as chromium_gtk(): Chromium closed (it rewrites
     Preferences on exit), value not MAC-protected, Hyprland only. Returns None or a short note."""
+    who, d, _comm = b
     todo = []
-    for name in _chromium_profiles():
-        prefs = os.path.join(CHROMIUM_DIR, name, "Preferences")
+    for name in _chromium_profiles(d):
+        prefs = os.path.join(d, name, "Preferences")
         try:
             data, theme, browser_theme = _chromium_theme(prefs)
         except (OSError, ValueError, TypeError, AttributeError):
@@ -1419,12 +1430,12 @@ def _chromium_force():
             todo.append((name, prefs, data, theme, browser_theme))
     if not todo:
         return None
-    if _chromium_running():
-        return "Chromium is running; the theme is set at the next login"
+    if _chromium_running(b):
+        return f"{who} is running; the theme is set at the next login"
     notes = []
     for name, prefs, data, theme, browser_theme in todo:
-        if _mac_protected(prefs) or _mac_protected(os.path.join(CHROMIUM_DIR, name, "Secure Preferences")):
-            notes.append("Chromium protects its theme setting; the policy colour may not apply")
+        if _mac_protected(prefs) or _mac_protected(os.path.join(d, name, "Secure Preferences")):
+            notes.append(f"{who} protects its theme setting; the policy colour may not apply")
             continue
         theme.pop("id", None)
         theme["system_theme"] = 0  # ui::SystemTheme::kDefault: colours come from the policy seed, not GTK
@@ -1432,7 +1443,7 @@ def _chromium_force():
         try:
             _atomic_user(prefs, json.dumps(data, ensure_ascii=False, separators=(",", ":")))
         except OSError as e:
-            notes.append(f"Could not set Chromium's theme: {e}")
+            notes.append(f"Could not set {who}'s theme: {e}")
     return "; ".join(dict.fromkeys(notes)) or None
 
 
@@ -1448,9 +1459,7 @@ def set_chromium(on):
     if not on:
         return None
     if not _in_hyprland():
-        return "Chromium follows the theme in Hyprland sessions"
-    if not os.path.isdir(CHROMIUM_DIR):
-        return None
+        return "Chromium and Chrome follow the theme in Hyprland sessions"
     return chromium_gtk()
 
 

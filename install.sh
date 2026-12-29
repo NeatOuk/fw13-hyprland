@@ -12,6 +12,7 @@
 #   --user-only     only the per-user part (dotfiles, mise, shell)
 #   --minimal       core desktop only, no optional groups (see GROUP_INFO below)
 #   --with=a,b      add optional groups;  --without=a,b  leave them out (the choice is saved, re-runs keep it)
+#   --browser=B     chrome, chromium, both or none (otherwise asked; --yes keeps the installed ones, Chrome on a new system)
 #   --update=APP    only update one pinned app (claude-desktop obsidian ghostty dbeaver deckcraft wordcraft gridcraft
 #                   figcraft) to <APP>_VERSION/_SHA256 from the env (Settings → Apps → Update…; Ghostty: its signature is checked)
 #   --print-plan    print the groups, package lists and steps this run would do, then exit (changes nothing; needs a checkout)
@@ -106,7 +107,7 @@ GROUPS_FILE="$HOME/.config/fw13/install-groups-off"
 # replaced by save_groups.
 OLD_GROUPS_FILE="$HOME/.config/fw13/install-groups"
 
-UPDATE_APP="" YES=0 CI=0 DO_SYSTEM=1 DO_USER=1 PLAN=0 MINIMAL=0 WITH="" WITHOUT=""
+UPDATE_APP="" YES=0 CI=0 DO_SYSTEM=1 DO_USER=1 PLAN=0 MINIMAL=0 WITH="" WITHOUT="" BROWSER="" BROWSER_PICKED=0
 for a in "$@"; do
   case "$a" in
     --yes) YES=1 ;;
@@ -116,10 +117,11 @@ for a in "$@"; do
     --minimal) MINIMAL=1 ;;
     --with=*) WITH="$WITH,${a#*=}" ;;
     --without=*) WITHOUT="$WITHOUT,${a#*=}" ;;
+    --browser=*) BROWSER=${a#*=}; BROWSER_PICKED=1 ;;
     --print-plan) PLAN=1 ;;
     --update=*) UPDATE_APP=${a#*=} ;;
     --update-claude-desktop) UPDATE_APP=claude-desktop ;;   # the old flag, for a Settings started before the update
-    -h|--help) sed -n '2,18p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,19p' "$0"; exit 0 ;;
     *) echo "unknown flag: $a"; exit 2 ;;
   esac
 done
@@ -187,6 +189,37 @@ choose_groups() {
   fi
   return 0
 }
+# Web browser: chrome, chromium, both or none. Asked on every interactive run (Enter keeps what's installed, Chrome on a new
+# system, none if you removed them in Settings → Apps); --yes doesn't ask. A browser left out is never removed (rule 3a). Which one opens links: fw13.browser.
+wants() { [[ $BROWSER == both || $BROWSER == "$1" ]]; }
+choose_browser() {
+  local def=chrome ans chrome=0
+  if [[ -z $BROWSER ]]; then
+    rpm -q --quiet google-chrome-stable && chrome=1
+    if rpm -q --quiet chromium; then def=chromium; [[ $chrome == 1 ]] && def=both; fi
+    if [[ $def == chrome && $chrome == 0 ]] && { skipped chromium || skipped google-chrome-stable; }; then def=none; fi
+    BROWSER=$def
+    if [[ $YES == 0 && $PLAN == 0 && $DO_SYSTEM == 1 ]]; then
+      echo; echo "Web browser: chrome (Google's repo), chromium (Fedora), both or none. Installed browsers are never removed."
+      while :; do
+        read -rp "Browser [$def]: " ans
+        [[ -n $ans ]] || break
+        BROWSER=${ans,,}; BROWSER_PICKED=1
+        case $BROWSER in chrome|chromium|both|none) break ;; *) warn "chrome, chromium, both or none" ;; esac
+      done
+      [[ -n $ans ]] || BROWSER=$def
+    fi
+  fi
+  case $BROWSER in chrome|chromium|both|none) ;; *) die "unknown browser: $BROWSER (chrome, chromium, both or none)" ;; esac
+}
+# A browser picked by name is wanted again, even if Settings → Apps removed it before
+unskip_browser() {
+  local p
+  [[ $BROWSER_PICKED == 1 && -f $SKIP_FILE ]] || return 0
+  for p in chrome:google-chrome-stable chromium:chromium; do
+    if wants "${p%%:*}"; then sed -i "/^${p#*:}\$/d" "$SKIP_FILE"; fi
+  done
+}
 save_groups() {
   local g
   mkdir -p "${GROUPS_FILE%/*}"
@@ -198,6 +231,8 @@ save_groups() {
 # and 50-codecs (--allowerasing) are installed separately.
 package_lists() {
   local f out=(00-core.txt 10-desktop.txt 20-input-fonts.txt 30-apps.txt 60-framework.txt 70-dev.txt 80-shells.txt 90-backup.txt 96-theme.txt) g
+  wants chrome && out+=(33-chrome.txt)
+  wants chromium && out+=(34-chromium.txt)
   use_greetd && out+=(15-login.txt)
   has_ppd || out+=(61-power.txt)
   for g in "${SELECTED[@]}"; do
@@ -211,6 +246,7 @@ repo_files() {
   for r in repos/*.repo; do
     r=${r#repos/}
     case $r in
+      google-chrome.repo) wants chrome && { [[ $BROWSER_PICKED == 1 ]] || ! skipped google-chrome-stable; } || continue ;;
       devolutions-rdm.repo) on remote || continue ;;
       cloudflare-warp.repo) on warp && ! skipped cloudflare-warp || continue ;;
     esac
@@ -223,6 +259,7 @@ print_plan() {
   mapfile -t lists < <(package_lists)
   echo "optional groups: ${SELECTED[*]:-none (core only)}"
   echo "not selected:    $(for g in "${OPT_GROUPS[@]}"; do on "$g" || printf '%s ' "$g"; done)"
+  echo "browser:         $BROWSER"
   [[ -s $SKIP_FILE ]] && echo "skipped (removed by you): $(grep -v '^\s*$' "$SKIP_FILE" | paste -sd' ')"
   echo "repos: $(repo_files | paste -sd' ')"
   echo "lists: ${lists[*]}"
@@ -281,13 +318,15 @@ recommend_gnome() { warn "No GNOME or KDE found: install GNOME first for file mo
 
 if [[ -z $UPDATE_APP ]]; then
 choose_groups
+choose_browser
 [[ $PLAN == 1 ]] && { print_plan; exit 0; }
 
 cat <<EOF
 
 fw13-hypr installer — Fedora ${FEDORA} (${VARIANT_ID:-${VARIANT:-unknown edition}})
   Optional:     ${SELECTED[*]:-none (core only)}  (choose with --minimal / --with= / --without=)
-  Adds repos:   RPM Fusion free+nonfree, COPR ${HYPR_COPR:-<none>}, Microsoft (VS Code), mise$(on remote && echo ", Devolutions (RDM)")$(on warp && ! skipped cloudflare-warp && echo ", Cloudflare (WARP)")
+  Browser:      $BROWSER  (choose with --browser=chrome|chromium|both|none)
+  Adds repos:   RPM Fusion free+nonfree, COPR ${HYPR_COPR:-<none>}, Microsoft (VS Code), mise$(wants chrome && echo ", Google (Chrome)")$(on remote && echo ", Devolutions (RDM)")$(on warp && ! skipped cloudflare-warp && echo ", Cloudflare (WARP)")
   Login screen: $(if ! use_greetd; then echo "keep existing $(current_dm) — adds a 'Hyprland (uwsm)' session (KEEP_DM=1)"; elif has_dm && [[ $(current_dm) != greetd ]]; then echo "greetd + tuigreet text login; disables $(current_dm) (not removed; KEEP_DM=1 keeps it)"; else echo "greetd + tuigreet text login"; fi)
   Power:        $(has_ppd && echo "keep power-profiles-daemon" || echo "install tuned + tuned-ppd")
   Removes:      nothing (ffmpeg-free is swapped for RPM Fusion ffmpeg)
@@ -295,6 +334,7 @@ EOF
 bare_install && recommend_gnome
 ask "Continue?" || exit 0
 save_groups
+unskip_browser
 fi
 
 mkdir -p "$STATE_DIR"
@@ -624,12 +664,16 @@ system_phase() {
     [[ $CI == 1 ]] || $SUDO systemctl disable --now fw-timeshift.timer 2>/dev/null || true
     $SUDO rm -f /etc/systemd/system/fw-timeshift.timer /etc/systemd/system/fw-timeshift.service
   fi
-  # Chromium follows the theme colour through its BrowserThemeColor policy: the managed-policy file is a link to a
-  # file fw13.theme rewrites in the user's home (Appearance → Chromium switch); it stays "{}" until the switch is on.
-  $SUDO install -d -m 0755 /etc/chromium/policies/managed
-  $SUDO ln -sfn "$HOME/.config/fw13/theme/chromium-policy.json" /etc/chromium/policies/managed/fw13-theme.json
-  # Memory Saver on, maximum savings, as a recommended default: chrome://settings/performance can still turn it off.
-  $SUDO install -D -m 0644 system/etc/chromium/policies/recommended/fw13-memory.json /etc/chromium/policies/recommended/fw13-memory.json
+  # Chromium and Chrome follow the theme colour through their BrowserThemeColor policy: the managed-policy file is a link
+  # to a file fw13.theme rewrites in the user's home (Appearance → Browser colours); it stays "{}" until the switch is on.
+  # Both directories are always written, so a browser installed later from Settings has them too.
+  local pol
+  for pol in /etc/chromium/policies /etc/opt/chrome/policies; do
+    $SUDO install -d -m 0755 "$pol/managed"
+    $SUDO ln -sfn "$HOME/.config/fw13/theme/chromium-policy.json" "$pol/managed/fw13-theme.json"
+    # Memory Saver on, maximum savings, as a recommended default: chrome://settings/performance can still turn it off.
+    $SUDO install -D -m 0644 system/etc/chromium/policies/recommended/fw13-memory.json "$pol/recommended/fw13-memory.json"
+  done
   # Hide the plain "Hyprland" login entry: only "Hyprland (uwsm)" should be picked.
   $SUDO install -D -m 0644 system/usr/local/share/wayland-sessions/hyprland.desktop /usr/local/share/wayland-sessions/hyprland.desktop
   # Hyprland session for GDM/SDDM/greetd, if the package didn't ship one
@@ -785,6 +829,10 @@ user_phase() {
     # --init: also re-render chezmoi.toml from the (possibly newer) template; promptStringOnce keeps saved values and
     # asks only for keys that are new.
     mise exec chezmoi@latest -- chezmoi update --init
+  fi
+  # Picked in this run: links and SUPER+B open it (both = Chrome); otherwise the choice in Settings stays
+  if [[ $BROWSER_PICKED == 1 && $BROWSER != none ]]; then
+    PYTHONPATH="$HOME/.local/lib" python3 -m fw13.browser --set "${BROWSER/both/chrome}" || warn "the default browser wasn't set: Settings → My Framework → Browser"
   fi
   mise install node
   mise install

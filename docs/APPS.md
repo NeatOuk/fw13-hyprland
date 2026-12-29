@@ -63,7 +63,7 @@ Press **SUPER+/** (or SUPER+K) for a searchable cheat sheet; it also lists your 
 | Key | Action |
 |---|---|
 | SUPER+Return / Space | Terminal (kitty or Ghostty, Settings → My Framework) / launcher |
-| SUPER+B / E / Shift+C | Chromium / Files / VS Code |
+| SUPER+B / E / Shift+C | Browser (Chrome or Chromium, Settings → My Framework) / Files / VS Code |
 | SUPER+A / Alt+A / Ctrl+A | Jarvis / ask about a screen region / ask about the selected text |
 | SUPER+Shift+A / T / B | Claude Code / btop / Timeshift |
 | SUPER+I | Settings |
@@ -254,6 +254,14 @@ The full UI is still there for versioning, ignore patterns and bandwidth.
 
 **Hardware:** a **Touch screen** switch (only on touch models; the touchpad keeps working), touchpad **haptic feedback** strength (Off to 100 %) and **click force** (light, medium, firm; haptic touchpad only), live fan speed and fan mode (automatic or a fixed 25–100 %), keyboard backlight, fingerprint-reader LED brightness, the power-off delay, and reports from `framework_tool` (firmware versions, battery and charger, temperatures, privacy switches, USB-C ports, input modules, chassis-open count, expansion cards, deep-sleep count, controller log). Changes ask for your password through polkit; reports open in a terminal. The controller can't be read without your password, so each choice shows what was last set here (the fan mode only until the next restart, when the controller goes back to automatic). The keyboard backlight stays at the level you left it when the laptop wakes from sleep (Framework's keyboard controller would switch it back on); its changes are logged in `journalctl --user -u fw-battery-warn`.
 
+**Browser:** Chrome or Chromium for SUPER+B and web links. **Install…** adds the one you don't have (dnf asks first). A different browser you set as the default yourself keeps the links.
+
+**Moving from Chromium to Chrome:** Chrome starts with an empty profile.
+
+1. Signed in to Chromium with sync on: sign in to Chrome with the same Google account and turn sync on.
+2. Not synced: in Chromium, export bookmarks (`chrome://bookmarks` → ⋮ → Export) and passwords (`chrome://password-manager/settings` → Download file), then import both in Chrome. Delete the password file afterwards: it isn't encrypted.
+3. Check bookmarks, passwords and extensions in Chrome before you remove Chromium in Settings → Apps.
+
 **What the installer asked once:** Chromium sign-in keys, the Ollama Cloud key, restic off-site backups (see [Backups](#backups)) and your login shell (bash, zsh or fish). Keys are typed into hidden fields, never shown again, and stored only in `~/.config/chezmoi/chezmoi.toml` and the private files made from it; new keys take effect after you log out and back in. It also shows where your dotfiles come from (**Update dotfiles**, **Re-run user setup**).
 
 ---
@@ -298,12 +306,12 @@ History is big, has no duplicates and is shared between open terminals. Git defa
 | Opens in | |
 |---|---|
 | Folders | GNOME Files |
-| Links | Chromium |
+| Links | Chrome or Chromium (Settings → My Framework → Browser) |
 | Pictures, PDFs, text, video, music | GNOME's Image Viewer, Document Viewer, Text Editor, Video Player, Audio Player |
 
 These defaults are Hyprland-only (`~/.config/hyprland-mimeapps.list`); a default you set yourself (Files → Open With… → Always use for this file type) wins from the next login. Inside Hyprland the launcher hides GNOME's own apps (Maps, Weather, Text Editor, GNOME Settings…), Qt6 Settings, Calf, Fcitx 5 Configuration, the keyboard layout viewer and entries meant for other desktops; they stay installed and visible in GNOME.
 
-**Chromium Memory Saver** is on with maximum savings, so background tabs sleep sooner (a recommended policy in `/etc/chromium/policies/recommended/fw13-memory.json`; change it in `chrome://settings/performance`).
+**Memory Saver** (Chrome and Chromium) is on with maximum savings, so background tabs sleep sooner (a recommended policy in `/etc/chromium/policies/recommended/fw13-memory.json` and `/etc/opt/chrome/policies/recommended/fw13-memory.json`; change it in `chrome://settings/performance`).
 
 ### Screens
 

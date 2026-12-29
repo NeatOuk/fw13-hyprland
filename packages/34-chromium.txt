@@ -1,0 +1,2 @@
+# Fedora official: Chromium, when chosen (install.sh --browser=)
+chromium

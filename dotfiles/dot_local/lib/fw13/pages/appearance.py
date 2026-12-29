@@ -339,11 +339,11 @@ class AppearancePage(HyprPage):
         chromium.set_active(bool(store.get(theme.CHROMIUM_FORCE)))
         chromium.connect("notify::active", lambda s, _p: self.set_chromium(s.get_active()))
         controls.append(self.row(
-            "Chromium", chromium,
-            hint="Use GTK mode, replacing a theme or colour chosen in Chromium. Set at login or now if Chromium is "
+            "Chromium and Chrome", chromium,
+            hint="Follow the theme, replacing one chosen in the browser. Set at login, or now if the browser is "
                  "closed; switching off does not bring the old theme back."))
         if store.get(theme.CHROMIUM_HINT):
-            self.row("Chromium", None, hint="Chromium protects its theme setting: choose GTK in its Settings → Appearance")
+            self.row("Chromium and Chrome", None, hint="The browser protects its theme setting: choose GTK in its Settings → Appearance")
         for w in controls:
             w.set_sensitive(not self.theming)
 
@@ -402,7 +402,7 @@ class AppearancePage(HyprPage):
         return False
 
     def set_chromium(self, on):
-        self.show_status("Chromium GTK mode on…" if on else "Chromium GTK mode off…", "dim")
+        self.show_status("Browser theme on…" if on else "Browser theme off…", "dim")
         background(lambda: theme.set_chromium(on), lambda note: self.show_status(
             note, "bad" if note and note.startswith(("Could not", "Error")) else "dim"))
 

@@ -1,5 +1,3 @@
-# Fedora official
-chromium
 # Vendor official (packages.microsoft.com)
 code
 # Fedora official (user decision): screenshot annotation for fw-capture snip/window (Alt+Shift+4 / Alt+Shift+3)

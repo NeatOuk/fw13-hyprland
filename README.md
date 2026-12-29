@@ -25,7 +25,7 @@ Or `git clone` the repo and run `./install.sh`. Run it as your normal user; it a
 
 ### Lean install: optional groups
 
-The core desktop (Hyprland, bar, login, fonts, theme, Framework tools, backup, codecs, VPN, kitty, GNOME Files, Chromium, VS Code…) is always installed. These groups are optional; the installer lists them once (all marked by default, Enter keeps them) and remembers the groups you left out in `~/.config/fw13/install-groups-off`, so a group added in a later version is installed by default:
+The core desktop (Hyprland, bar, login, fonts, theme, Framework tools, backup, codecs, VPN, kitty, GNOME Files, a web browser, VS Code…) is always installed. These groups are optional; the installer lists them once (all marked by default, Enter keeps them) and remembers the groups you left out in `~/.config/fw13/install-groups-off`, so a group added in a later version is installed by default:
 
 | Group | What it adds |
 |---|---|
@@ -56,6 +56,16 @@ The core desktop (Hyprland, bar, login, fonts, theme, Framework tools, backup, c
 
 `--yes` uses your saved choice (or all groups); `--ci` always installs everything. Leaving a group out never removes what's already installed, and never reinstalls it either (also not from **Removed apps**). To remove an app use Settings → Apps → Uninstall… for the apps listed there (Ollama and adb/fastboot included); scrcpy by deleting `/opt/scrcpy`, `/usr/local/bin/scrcpy`, `/usr/local/share/applications/scrcpy.desktop` and `/usr/local/share/man/man1/scrcpy.1`.
 
+### Web browser: Chrome or Chromium
+
+The installer asks which browser you want: **chrome** (Google's own repository), **chromium** (Fedora), **both** or **none**. Enter keeps what's installed; on a new system that's Chrome. An installed browser is never removed.
+
+```bash
+./install.sh --browser=both              # answer up front (--yes without it: what's installed, else Chrome)
+```
+
+Switch later in **Settings → My Framework → Browser**, which also installs the other one.
+
 ## Fresh install on the Framework (Wi-Fi only)
 
 1. Install any Fedora 44+ edition. Connecting Wi-Fi in the installer is enough; the MT7925 card works out of the box.
@@ -70,7 +80,7 @@ What you'll see at each step, and the Framework-only checks to do afterwards: [d
 
 | Step | Detail |
 |---|---|
-| Repos | RPM Fusion (free + nonfree), COPR `lionheartp/Hyprland` (Hyprland was dropped from Fedora's repos in F43), Microsoft (VS Code), mise, Devolutions (Remote Desktop Manager) |
+| Repos | RPM Fusion (free + nonfree), COPR `lionheartp/Hyprland` (Hyprland was dropped from Fedora's repos in F43), Microsoft (VS Code), Google (Chrome, if chosen), mise, Devolutions (Remote Desktop Manager) |
 | Packages | `packages/*.txt`, installed with **optional dependencies off**, so only what's listed (plus hard dependencies) gets installed |
 | Login | A clean **text login** (greetd + tuigreet): pick your user, password, and F2 for the session (Hyprland is preselected; GNOME/KDE stay selectable). An existing GDM/SDDM is **disabled, not removed**: run `KEEP_DM=1 ./install.sh` to keep it, or switch back later with `sudo systemctl disable greetd && sudo systemctl enable gdm` |
 | Power | Keeps `power-profiles-daemon` if it's installed; otherwise installs `tuned` + `tuned-ppd`. Adds `upower` for battery info and the charge limit. The power profile follows the charger: **Balanced** when plugged in, **Power saver** on battery (a profile you pick by hand lasts until the next plug/unplug) |

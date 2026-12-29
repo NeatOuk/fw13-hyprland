@@ -13,7 +13,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from .. import setup, store, terminal  # noqa: E402
+from .. import apps, browser, setup, store, terminal  # noqa: E402
 from ..ui_theme import button  # noqa: E402
 from . import framework  # noqa: E402
 from .common import Page, background, bg, label, launch, wrap  # noqa: E402
@@ -152,6 +152,8 @@ class Fw13Page(Page):
         self.render_ollama(st["ollama"]["api_key"])
         self.heading("Backups (restic)")
         self.render_restic(st["restic"])
+        self.heading("Browser")
+        self.render_browser()
         self.heading("Terminal")
         self.render_terminal()
         self.heading("Login shell")
@@ -252,6 +254,44 @@ class Fw13Page(Page):
         self.item("Restore", "A terminal with the repository loaded: list snapshots, browse them as folders "
                   "(restic mount) or restore a path into ~/restore",
                   [button("Open terminal", lambda: launch("fw-term", "-e", "bash", "-c", RESTORE_SH))])
+
+    def render_browser(self):
+        have = browser.installed()
+        combo = Gtk.ComboBoxText()
+        for bid, lbl, ok in have:
+            if ok:
+                combo.append(bid, lbl)
+        combo.set_active_id(browser.current())
+        combo.connect("changed", lambda c: self.set_browser(c.get_active_id()))
+        self.row("Default browser", combo, hint="SUPER+B and web links open it")
+        for bid, lbl, ok in have:
+            if not ok:
+                self.row(lbl, button("Install…", lambda *_a, b=bid: self.install_browser(b)),
+                         hint=("From Google's own repository" if bid == "chrome" else "From Fedora")
+                         + ". Opens a terminal: dnf lists what it installs and asks first; then choose it above")
+
+    def set_browser(self, bid):
+        if not bid or bid == browser.current():
+            return
+        try:
+            browser.choose(bid)
+        except (OSError, ValueError) as e:
+            self.set_status(f"Couldn't change the browser: {e}", "bad")
+            return
+        self.set_status(f"SUPER+B and web links open {browser.BROWSERS[bid][0]}", "ok")
+
+    def install_browser(self, bid):
+        script = browser.install_script(bid)
+        if script is None:
+            self.set_status("Chrome's repository file is missing: use Update dotfiles below, then try again", "bad")
+            return
+        try:
+            if browser.BROWSERS[bid][3] in apps.skipped():
+                apps.unskip(browser.BROWSERS[bid][3])
+        except OSError as e:
+            self.set_status(f"Couldn't update the removed-apps list: {e}", "bad")
+            return
+        launch("fw-term", "--hold", "-e", "bash", "-c", script)
 
     def render_terminal(self):
         terms = terminal.installed()

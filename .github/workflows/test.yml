@@ -38,6 +38,8 @@ jobs:
           export PYTHONPATH=dotfiles/dot_local/lib
           python3 -m fw13.system test
           python3 -m fw13.upstream test
+      - name: browser choice (Chrome or Chromium)
+        run: PYTHONPATH=dotfiles/dot_local/lib python3 -m fw13.browser test
       - name: config syntax
         run: |
           python3 - <<'PY'
@@ -63,13 +65,14 @@ jobs:
       - run: dnf -y install git
       - uses: actions/checkout@v4
       - name: Run installer (CI mode)
-        run: ./install.sh --ci 2>&1 | tee install.log
+        run: ./install.sh --ci --browser=both 2>&1 | tee install.log
       - name: Verify key binaries and dotfiles
         run: |
-          for b in Hyprland hyprlock hypridle waybar fuzzel kitty ghostty uwsm chromium-browser code steam timeshift restic mise citadel citadel-daemon citadel-app; do
+          for b in Hyprland hyprlock hypridle waybar fuzzel kitty ghostty uwsm chromium-browser google-chrome-stable code steam timeshift restic mise citadel citadel-daemon citadel-app; do
             if command -v "$b" >/dev/null; then echo "ok  $b"; else echo "MISSING $b"; exit 1; fi
           done
           rpm -q citadel citadel-helper   # built from the owner's repos by install.sh
+          test -x "$HOME/.local/bin/fw-browser"
           test -f "$HOME/.config/hypr/hyprland.lua"
           XDG_RUNTIME_DIR="$(mktemp -d)" Hyprland --i-am-really-stupid --verify-config -c "$HOME/.config/hypr/hyprland.lua" 2>&1 | tee verify.log | tail -3  # CI: root, no login session
           grep -qx 'config ok' verify.log   # Lua config (hyprlang .conf is deprecated since 0.55)

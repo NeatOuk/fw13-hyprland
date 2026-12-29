@@ -1,0 +1,2 @@
+# Vendor official (dl.google.com; user decision): Google Chrome, when chosen (install.sh --browser=)
+google-chrome-stable
